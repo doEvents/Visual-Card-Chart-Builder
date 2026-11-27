@@ -1,0 +1,3330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Card Chart">
+    <link id="pwa-manifest-link" rel="manifest" href="">
+    <link id="pwa-favicon" rel="icon" type="image/png" href="">
+    <link id="pwa-apple-icon" rel="apple-touch-icon" href="">
+    <title>Visual Card Chart Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            position: fixed;
+            inset: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Prevent browser double-tap zoom on floating UI, while allowing scroll inside modals/dropdowns */
+        #top-toolbar,
+        #active-filter-bar,
+        #connector-context-menu,
+        #canvas-context-menu,
+        button {
+            touch-action: manipulation;
+        }
+        .overflow-y-auto,
+        #editor-body-input,
+        #preview-html-output,
+        #preview-text-output {
+            touch-action: pan-y;
+            overscroll-behavior: contain;
+        }
+        /* Prevent iOS Safari auto-zooming the whole page when focusing small inputs */
+        @media (max-width: 768px) {
+            input[type="text"],
+            input[type="date"],
+            select,
+            textarea,
+            #editor-body-input {
+                font-size: 16px !important;
+            }
+        }
+
+        /* Canvas Dot Grid Background */
+        #canvas-viewport {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Canvas Dot Grid Background */
+        #canvas-viewport {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f8fafc;
+            background-image: radial-gradient(#cbd5e1 1.25px, transparent 1.25px);
+            background-size: 24px 24px;
+            touch-action: none;
+            cursor: grab;
+        }
+        #canvas-viewport.panning {
+            cursor: grabbing;
+        }
+
+        /* World Transform Container */
+        #canvas-world {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        /* SVG Connectors Layer */
+        #connections-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1px;
+            height: 1px;
+            overflow: visible;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .connector-group {
+            pointer-events: all;
+            cursor: pointer;
+        }
+        .connector-hit {
+            fill: none;
+            stroke: transparent;
+            stroke-width: 28;
+            stroke-linecap: round;
+            pointer-events: stroke;
+            cursor: pointer;
+        }
+        .connector-visible {
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: stroke-width 0.15s ease, filter 0.15s ease;
+            pointer-events: none;
+        }
+        .connector-group:hover .connector-visible,
+        .connector-group.selected .connector-visible {
+            stroke-width: 3.5;
+            filter: drop-shadow(0 2px 4px rgba(37, 99, 235, 0.35));
+        }
+        .connector-label-bg {
+            pointer-events: all;
+            cursor: pointer;
+        }
+        .connector-label-text {
+            font-family: 'Inter', sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* Cards Layer */
+        #cards-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Individual Card */
+        .chart-card {
+            position: absolute;
+            pointer-events: auto;
+            border-radius: 16px;
+            background: #ffffff;
+            border: 1.5px solid #e2e8f0;
+            box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+            transition: box-shadow 0.18s ease, border-color 0.18s ease;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+        }
+        .chart-card:hover {
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.13), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+        }
+        .chart-card.dragging {
+            box-shadow: 0 20px 36px -8px rgba(37, 99, 235, 0.22);
+            z-index: 60 !important;
+            opacity: 0.96;
+        }
+        .chart-card.selected {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2), 0 12px 28px -6px rgba(15, 23, 42, 0.12);
+        }
+
+        /* Card Rich Content Typography */
+        .card-body-content {
+            user-select: text;
+            -webkit-user-select: text;
+            word-break: break-word;
+            line-height: 1.5;
+        }
+        .card-body-content ul {
+            list-style-type: disc;
+            padding-left: 1.25rem;
+            margin: 0.25rem 0;
+        }
+        .card-body-content ol {
+            list-style-type: decimal;
+            padding-left: 1.25rem;
+            margin: 0.25rem 0;
+        }
+        .card-body-content p {
+            margin: 0.2rem 0;
+        }
+
+        /* Connection Ports (Always visible in Edit Mode for easy touch/drag) */
+        .port-dot {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border-radius: 9999px;
+            background: #3b82f6;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+            cursor: crosshair;
+            z-index: 30;
+            transition: transform 0.15s ease, background-color 0.15s ease;
+            touch-action: none;
+        }
+        /* Larger invisible touch ring around port */
+        .port-dot::after {
+            content: '';
+            position: absolute;
+            inset: -10px;
+            border-radius: 9999px;
+        }
+        .port-dot:hover,
+        .port-dot.active-port {
+            transform: scale(1.3);
+            background: #1d4ed8;
+        }
+        .port-top { top: -8px; left: 50%; margin-left: -8px; }
+        .port-right { right: -8px; top: 50%; margin-top: -8px; }
+        .port-bottom { bottom: -8px; left: 50%; margin-left: -8px; }
+        .port-left { left: -8px; top: 50%; margin-top: -8px; }
+
+        body.view-mode .port-dot,
+        body.view-mode .card-edit-actions,
+        body.view-mode #btn-add-card,
+        body.view-mode #ctx-canvas-add-card-wrap {
+            display: none !important;
+        }
+        body.view-mode .chart-card {
+            cursor: grab;
+        }
+        body.view-mode #canvas-viewport.panning .chart-card {
+            cursor: grabbing;
+        }
+        body.view-mode .card-drag-handle {
+            cursor: inherit;
+        }
+        body.view-mode .card-body-content {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Rich Text Editor inside Modal */
+        #editor-body-input {
+            min-height: 120px;
+            max-height: 220px;
+            overflow-y: auto;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        #editor-body-input ul { list-style-type: disc; padding-left: 1.35rem; }
+        #editor-body-input ol { list-style-type: decimal; padding-left: 1.35rem; }
+        #editor-body-input:empty::before {
+            content: attr(data-placeholder);
+            color: #94a3b8;
+        }
+
+        /* Word-friendly HTML Preview Styling */
+        #preview-html-output {
+            user-select: text;
+            -webkit-user-select: text;
+            font-family: 'Inter', Calibri, Arial, sans-serif;
+            color: #1e293b;
+            line-height: 1.6;
+        }
+        #preview-html-output h1 { font-size: 1.45rem; font-weight: 700; margin: 0 0 0.75rem 0; color: #0f172a; }
+        #preview-html-output h2 { font-size: 1.15rem; font-weight: 700; margin: 1.15rem 0 0.25rem 0; color: #0f172a; }
+        #preview-html-output h3 { font-size: 1.02rem; font-weight: 700; margin: 0.9rem 0 0.2rem 0; color: #1e293b; }
+        #preview-html-output h4 { font-size: 0.95rem; font-weight: 700; margin: 0.75rem 0 0.15rem 0; color: #334155; }
+        #preview-html-output p { margin: 0.25rem 0 0.5rem 0; }
+        #preview-html-output ul { list-style-type: disc; padding-left: 1.4rem; margin: 0.25rem 0 0.5rem 0; }
+        #preview-html-output ol { list-style-type: decimal; padding-left: 1.4rem; margin: 0.25rem 0 0.5rem 0; }
+
+        /* Scrollbar polish */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden text-slate-800 bg-slate-50">
+
+    <!-- Top Floating Toolbar (Always on Top) -->
+    <header id="top-toolbar" class="fixed top-3 left-1/2 -translate-x-1/2 z-[160] max-w-[92vw] bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl shadow-slate-900/10 rounded-2xl px-2.5 py-2 flex items-center gap-2">
+        <!-- Left Burger Nav Button -->
+        <button id="btn-top-burger" type="button" title="Menu" aria-label="Buka Menu" class="w-8 h-8 rounded-xl hover:bg-slate-100 active:bg-slate-200/70 text-slate-700 flex items-center justify-center shrink-0 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" viewBox="0 0 24 24">
+                <line x1="4" y1="7" x2="20" y2="7"></line>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+                <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+        </button>
+        <div class="w-px h-5 bg-slate-200 shrink-0"></div>
+        <!-- Brand & Canvas Name -->
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                    <path d="M10 6.5h4a2 2 0 0 1 2 2V14"></path>
+                </svg>
+            </div>
+            <input id="chart-title-input" type="text" value="Alur Sistem & Ide" title="Judul Diagram" class="font-semibold text-sm text-slate-800 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded-lg px-2 py-1 outline-none w-40 sm:w-56 truncate transition">
+        </div>
+    </header>
+
+    <!-- Active Tag Filter Floating Bar -->
+    <div id="active-filter-bar" class="hidden fixed top-[68px] left-1/2 -translate-x-1/2 z-[155] bg-white/95 backdrop-blur-md border border-blue-200 shadow-md rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs max-w-[92vw] overflow-x-auto">
+        <span id="active-filter-count" class="text-[11px] font-semibold text-blue-700 whitespace-nowrap"></span>
+        <div id="active-filter-pills" class="flex items-center gap-1.5"></div>
+        <button id="btn-bar-reset-filter" type="button" class="text-[11px] font-semibold text-rose-600 hover:underline whitespace-nowrap ml-1">Reset</button>
+    </div>
+
+    <!-- Main Interactive Canvas Viewport -->
+    <main id="canvas-viewport">
+        <div id="canvas-world">
+            <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg">
+                <defs id="svg-defs"></defs>
+                <g id="connections-group"></g>
+                <path id="temp-connection-line" class="hidden" fill="none" stroke="#3b82f6" stroke-width="2.5" stroke-dasharray="6,5" stroke-linecap="round"></path>
+            </svg>
+            <div id="cards-layer"></div>
+        </div>
+    </main>
+
+    <!-- Bottom Floating Hint Info -->
+    <div id="canvas-hint-pill" class="fixed bottom-4 left-4 z-[140] bg-white/90 backdrop-blur-md border border-slate-200/90 shadow-md rounded-2xl px-3 py-2 flex items-center gap-2 text-[11px] sm:text-xs text-slate-600 pointer-events-none select-none max-w-[calc(100vw-13.5rem)]">
+        <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span class="truncate"><strong class="text-slate-700 font-semibold">Klik kanan</strong> / <strong class="text-slate-700 font-semibold">tahan layar</strong> untuk menu</span>
+    </div>
+
+    <!-- Bottom Floating Zoom Controls -->
+    <div class="fixed bottom-4 right-4 z-[140] bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl p-1 flex items-center gap-0.5 text-xs">
+        <button id="btn-zoom-out" type="button" title="Perkecil" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center transition">−</button>
+        <button id="btn-zoom-reset" type="button" title="Reset Zoom 100%" class="px-2 h-8 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold min-w-[46px] transition">100%</button>
+        <button id="btn-zoom-in" type="button" title="Perbesar" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center transition">+</button>
+        <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+        <button id="btn-fit-view" type="button" title="Paskan Semua Card" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-700 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg>
+        </button>
+    </div>
+
+    <!-- Connector Floating Context Menu -->
+    <div id="connector-context-menu" class="hidden fixed z-[170] bg-white rounded-xl shadow-xl border border-slate-200 p-1 flex items-center gap-1 text-xs">
+        <button id="ctx-conn-props" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-blue-50 text-blue-700 font-semibold flex items-center gap-1.5 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            Properties
+        </button>
+        <div class="w-px h-4 bg-slate-200"></div>
+        <button id="ctx-conn-delete" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-rose-50 text-rose-600 font-semibold flex items-center gap-1 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path></svg>
+            Hapus
+        </button>
+    </div>
+
+    <!-- Canvas Right-Click Context Menu (Main Menu + Tambah Card + Filter Multi-Tag) -->
+    <div id="canvas-context-menu" class="hidden fixed z-[180] w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 py-1.5 text-xs max-h-[82vh] overflow-y-auto">
+        <div id="ctx-canvas-add-card-wrap">
+            <button id="ctx-menu-add-card" type="button" class="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center gap-2 text-blue-700 font-semibold">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                Tambah Card
+            </button>
+            <div class="my-1 border-t border-slate-100"></div>
+        </div>
+
+        <button id="ctx-menu-canvas-settings" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-semibold">
+            <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            Pengaturan Kanvas
+        </button>
+        <div class="my-1 border-t border-slate-100"></div>
+
+        <!-- Inline Multi-Tag Filter inside Context Menu -->
+        <div>
+            <button id="ctx-menu-filter" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-semibold">
+                <span class="flex items-center gap-2">
+                    <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                    Filter Multi-Tag
+                    <span id="tag-filter-badge" class="hidden px-1.5 py-0.2 bg-blue-600 text-white text-[10px] font-bold rounded-full leading-4">0</span>
+                </span>
+                <svg id="ctx-filter-chevron" class="w-3.5 h-3.5 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div id="ctx-tag-filter-panel" class="hidden px-3 pb-2.5 pt-1 bg-slate-50/70 border-y border-slate-100">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] font-semibold text-slate-500">Pilih Tag</span>
+                    <button id="btn-clear-tag-filter" type="button" class="text-[11px] text-rose-600 hover:underline font-medium hidden">Reset</button>
+                </div>
+                <input id="tag-filter-search" type="text" placeholder="Cari tag..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 bg-white mb-2">
+                <div class="flex items-center justify-between bg-slate-100 rounded-lg p-1 mb-2 border border-slate-200/70">
+                    <button id="btn-match-or" type="button" class="flex-1 py-1 rounded-md text-[11px] font-semibold bg-white shadow-sm text-blue-600 transition">Salah satu (OR)</button>
+                    <button id="btn-match-and" type="button" class="flex-1 py-1 rounded-md text-[11px] font-medium text-slate-500 hover:text-slate-700 transition">Semua (AND)</button>
+                </div>
+                <div id="tag-filter-list" class="max-h-40 overflow-y-auto space-y-1 pr-0.5">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+        </div>
+        <div class="my-1 border-t border-slate-100"></div>
+
+        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Mode Tampilan</div>
+        <button id="ctx-menu-mode-edit" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span class="flex items-center gap-2">
+                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                Mode Edit
+            </span>
+            <span id="ctx-check-mode-edit" class="text-blue-600 font-bold">✓</span>
+        </button>
+        <button id="ctx-menu-mode-view" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span class="flex items-center gap-2">
+                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                Mode View
+            </span>
+            <span id="ctx-check-mode-view" class="text-blue-600 font-bold hidden">✓</span>
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
+        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Dokumen & Ringkasan</div>
+        <button id="ctx-menu-text-preview" type="button" class="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center gap-2 text-blue-700 font-semibold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            Preview Teks & Word
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
+        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Ekspor & Impor</div>
+        <button id="ctx-menu-export-html" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <svg class="w-3.5 h-3.5 text-orange-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+            Export HTML
+        </button>
+        <button id="ctx-menu-export-jpeg" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <svg class="w-3.5 h-3.5 text-purple-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            Export JPEG
+        </button>
+        <button id="ctx-menu-export-json" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Simpan Backup (.JSON)
+        </button>
+        <button id="ctx-menu-share-json" type="button" class="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 font-medium">
+            <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+            Bagikan Backup (.JSON)
+        </button>
+        <button id="ctx-menu-import-json" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            Buka Backup (.JSON)
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
+        <button id="ctx-menu-install-pwa" type="button" class="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 font-semibold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+            <span id="ctx-menu-install-pwa-label">Install Aplikasi (PWA)</span>
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
+        <button id="ctx-menu-reset-canvas" type="button" class="w-full px-3 py-2 text-left hover:bg-rose-50 flex items-center gap-2 text-rose-600 font-medium">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            Reset Canvas
+        </button>
+    </div>
+
+    <input id="input-import-json" type="file" accept=".json,.txt,application/json,text/plain" class="hidden">
+
+    <!-- Card Editor Modal -->
+    <div id="card-modal" class="hidden fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h2 id="card-modal-title" class="font-bold text-slate-800 text-base">Edit Card</h2>
+                <button id="btn-close-card-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center text-lg">✕</button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-4 text-sm">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Header (Judul Utama)</label>
+                    <input id="editor-header-input" type="text" placeholder="Contoh: Proses Login" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <label for="editor-subheader-input" class="text-xs font-semibold text-slate-600">Sub Header (Tampil di bawah Header)</label>
+                        <input id="editor-use-subheader" type="checkbox" checked title="Gunakan Sub Header" class="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer">
+                    </div>
+                    <input id="editor-subheader-input" type="text" placeholder="Contoh: Validasi akun pengguna" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed">
+                </div>
+
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <label for="editor-start-date" class="text-xs font-semibold text-slate-600">Tanggal Awal & Akhir</label>
+                        <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 cursor-pointer select-none">
+                            <input id="editor-use-dates" type="checkbox" title="Tampilkan Tanggal Awal & Akhir" class="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer">
+                            Tampilkan
+                        </label>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <span class="block text-[11px] text-slate-500 mb-0.5">Tanggal Awal</span>
+                            <input id="editor-start-date" type="date" disabled class="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed">
+                        </div>
+                        <div>
+                            <span class="block text-[11px] text-slate-500 mb-0.5">Tanggal Akhir</span>
+                            <input id="editor-end-date" type="date" disabled class="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Warna Tema</label>
+                        <div id="editor-color-picker" class="flex items-center gap-2 flex-wrap"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Ukuran Teks</label>
+                        <select id="editor-fontsize-select" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white text-xs font-medium">
+                            <option value="sm">Kecil (Compact)</option>
+                            <option value="md" selected>Normal (Standar)</option>
+                            <option value="lg">Besar (Presentasi)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-xs font-semibold text-slate-600">Isi Catatan</label>
+                        <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                            <button type="button" data-cmd="bold" class="fmt-btn px-2 py-0.5 rounded hover:bg-white font-bold text-xs text-slate-700" title="Tebal">B</button>
+                            <button type="button" data-cmd="italic" class="fmt-btn px-2 py-0.5 rounded hover:bg-white italic text-xs text-slate-700" title="Miring">I</button>
+                            <button type="button" data-cmd="insertUnorderedList" class="fmt-btn px-2 py-0.5 rounded hover:bg-white text-xs text-slate-700" title="Daftar Poin">• List</button>
+                            <button type="button" data-cmd="insertOrderedList" class="fmt-btn px-2 py-0.5 rounded hover:bg-white text-xs text-slate-700" title="Daftar Angka">1. List</button>
+                        </div>
+                    </div>
+                    <div id="editor-body-input" contenteditable="true" data-placeholder="Tulis deskripsi atau detail card di sini..." class="w-full px-3 py-2.5 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm bg-white"></div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Tag (Pilih dari daftar atau ketik tag baru)</label>
+                    <div id="editor-tag-combobox" class="relative mb-2">
+                        <div class="flex gap-2">
+                            <div class="relative flex-1">
+                                <input id="editor-tag-input" type="text" autocomplete="off" placeholder="Ketik atau pilih tag..." class="w-full pl-3 pr-8 py-1.5 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs bg-white">
+                                <button id="btn-toggle-tag-dropdown" type="button" aria-label="Buka daftar tag" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                </button>
+                            </div>
+                            <button id="btn-add-tag" type="button" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold shrink-0">Tambah</button>
+                        </div>
+                        <div id="editor-tag-dropdown" class="hidden absolute bottom-full left-0 right-0 mb-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto p-1.5 z-30 text-xs space-y-0.5">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                    <div id="editor-tags-container" class="flex flex-wrap gap-1.5"></div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button id="btn-cancel-card-modal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Batal</button>
+                <button id="btn-save-card-modal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Simpan Card</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Connector Properties Modal -->
+    <div id="conn-modal" class="hidden fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800 text-base">Properties Garis</h2>
+                <button id="btn-close-conn-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center">✕</button>
+            </div>
+
+            <div class="p-5 space-y-4 text-sm">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Label Garis</label>
+                    <input id="conn-label-input" type="text" placeholder="Contoh: Ya / Lanjut / Kirim Data" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Arah Panah</label>
+                    <select id="conn-arrow-select" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white text-xs font-medium">
+                        <option value="end">Panah ke Tujuan (→)</option>
+                        <option value="start">Panah ke Asal (←)</option>
+                        <option value="both">Dua Arah (↔)</option>
+                        <option value="none">Tanpa Panah (—)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Gaya Garis</label>
+                    <select id="conn-style-select" class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white text-xs font-medium">
+                        <option value="solid">Garis Penuh (Solid)</option>
+                        <option value="dashed">Putus-putus (Dashed)</option>
+                        <option value="dotted">Titik-titik (Dotted)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Warna Garis</label>
+                    <div id="conn-color-picker" class="flex items-center gap-2 flex-wrap"></div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+                <button id="btn-delete-conn-modal" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus Garis</button>
+                <div class="flex items-center gap-2">
+                    <button id="btn-cancel-conn-modal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Batal</button>
+                    <button id="btn-save-conn-modal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Simpan</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canvas Settings Modal (Edit Title & Canvas Background Color) -->
+    <div id="canvas-settings-modal" class="hidden fixed inset-0 z-[205] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800 text-base">Pengaturan Kanvas</h2>
+                <button id="btn-close-settings-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center">✕</button>
+            </div>
+
+            <div class="p-5 space-y-4 text-sm">
+                <div>
+                    <label for="settings-title-input" class="block text-xs font-semibold text-slate-600 mb-1">Judul Kanvas</label>
+                    <input id="settings-title-input" type="text" placeholder="Masukkan judul kanvas..." class="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-2">Warna Latar Kanvas</label>
+                    <div id="settings-bg-picker" class="flex items-center gap-2 flex-wrap mb-3"></div>
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                        <span class="text-xs font-medium text-slate-600">Warna Kustom</span>
+                        <div class="flex items-center gap-2">
+                            <span id="settings-bg-hex" class="text-[11px] font-mono text-slate-500 uppercase">#F8FAFC</span>
+                            <input id="settings-bg-custom" type="color" value="#f8fafc" class="w-7 h-7 rounded-lg border border-slate-200 cursor-pointer bg-transparent p-0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button id="btn-cancel-settings-modal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Batal</button>
+                <button id="btn-save-settings-modal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Text & HTML (Word) Hierarchy Preview Modal -->
+    <div id="text-preview-modal" class="hidden fixed inset-0 z-[210] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-bold text-slate-800 text-base">Preview Hierarki Teks & Word</h2>
+                    <p id="preview-filter-note" class="text-[11px] text-slate-500">Arah panah otomatis membentuk struktur Induk → Child.</p>
+                </div>
+                <button id="btn-close-preview-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center text-lg">✕</button>
+            </div>
+
+            <!-- Format Tabs -->
+            <div class="px-5 pt-3 pb-2 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold">
+                    <button id="tab-preview-html" type="button" class="px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm transition">Tampilan HTML (Word)</button>
+                    <button id="tab-preview-tree" type="button" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-800 transition">Tree Outline</button>
+                    <button id="tab-preview-md" type="button" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-800 transition">Markdown</button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btn-copy-preview" type="button" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <span id="btn-copy-preview-label">Salin untuk Word</span>
+                    </button>
+                    <button id="btn-download-preview" type="button" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span id="btn-download-preview-label">Unduh .HTML</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Preview Content Area -->
+            <div class="p-5 overflow-y-auto flex-1 bg-white">
+                <div id="preview-html-output" class="max-w-none"></div>
+                <pre id="preview-text-output" class="hidden whitespace-pre-wrap font-mono text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-4 leading-relaxed select-text"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- PWA Install Guide & Helper Modal -->
+    <div id="pwa-modal" class="hidden fixed inset-0 z-[215] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800 text-base">Install Aplikasi di Android</h2>
+                <button id="btn-close-pwa-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center">✕</button>
+            </div>
+            <div class="p-5 space-y-3.5 text-xs text-slate-600 leading-relaxed">
+                <div id="pwa-status-badge" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-800 font-medium border border-blue-100">
+                    Siap di-install sebagai aplikasi PWA.
+                </div>
+                <ol class="list-decimal pl-4 space-y-1.5 text-slate-700">
+                    <li>Buka halaman ini menggunakan <strong>Google Chrome</strong> di HP Android (melalui alamat <strong>HTTPS</strong> atau <code>localhost</code>).</li>
+                    <li>Ketuk ikon menu titik tiga <strong>(⋮)</strong> di pojok kanan atas Chrome.</li>
+                    <li>Pilih <strong>"Tambahkan ke layar utama"</strong> atau <strong>"Install aplikasi"</strong>.</li>
+                </ol>
+                <div class="pt-2 border-t border-slate-100 space-y-2">
+                    <p class="text-[11px] text-slate-500">Ingin hosting sendiri (GitHub Pages / Netlify) agar mendukung mode offline penuh? Unduh file pendukung PWA di bawah dan letakkan satu folder dengan file HTML ini:</p>
+                    <div class="flex gap-2">
+                        <button id="btn-download-sw" type="button" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">Unduh sw.js</button>
+                        <button id="btn-download-manifest" type="button" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">Unduh manifest.json</button>
+                    </div>
+                </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+                <button id="btn-ok-pwa-modal" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Mengerti</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Modal (No alert/confirm) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[220] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xs p-5 text-center">
+            <h3 id="confirm-title" class="font-bold text-slate-800 text-base mb-1.5">Konfirmasi</h3>
+            <p id="confirm-message" class="text-xs text-slate-600 mb-5 leading-relaxed"></p>
+            <div class="flex items-center justify-center gap-2">
+                <button id="btn-confirm-cancel" type="button" class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Batal</button>
+                <button id="btn-confirm-ok" type="button" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[250] pointer-events-none flex flex-col gap-2 items-center"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* ============================
+               1. CONSTANTS & THEMES
+               ============================ */
+            const CARD_THEMES = {
+                blue:    { name: 'Biru',    headerBg: '#2563eb', headerText: '#ffffff', subText: '#dbeafe', border: '#bfdbfe', tagBg: '#eff6ff', tagText: '#1d4ed8' },
+                indigo:  { name: 'Indigo',  headerBg: '#4f46e5', headerText: '#ffffff', subText: '#e0e7ff', border: '#c7d2fe', tagBg: '#eef2ff', tagText: '#4338ca' },
+                emerald: { name: 'Hijau',   headerBg: '#059669', headerText: '#ffffff', subText: '#d1fae5', border: '#a7f3d0', tagBg: '#ecfdf5', tagText: '#047857' },
+                amber:   { name: 'Oranye',  headerBg: '#d97706', headerText: '#ffffff', subText: '#fef3c7', border: '#fde68a', tagBg: '#fffbeb', tagText: '#b45309' },
+                rose:    { name: 'Merah',   headerBg: '#e11d48', headerText: '#ffffff', subText: '#ffe4e6', border: '#fecdd3', tagBg: '#fff1f2', tagText: '#be123c' },
+                purple:  { name: 'Ungu',    headerBg: '#7c3aed', headerText: '#ffffff', subText: '#ede9fe', border: '#ddd6fe', tagBg: '#f5f3ff', tagText: '#6d28d9' },
+                slate:   { name: 'Abu-abu', headerBg: '#334155', headerText: '#ffffff', subText: '#cbd5e1', border: '#cbd5e1', tagBg: '#f1f5f9', tagText: '#334155' }
+            };
+
+            const CONN_COLORS = ['#64748b', '#2563eb', '#059669', '#d97706', '#e11d48', '#7c3aed', '#0f172a'];
+
+            const CANVAS_BG_PRESETS = [
+                { name: 'Default (Slate)', color: '#f8fafc' },
+                { name: 'Putih Bersih',    color: '#ffffff' },
+                { name: 'Krem Hangat',     color: '#fefce8' },
+                { name: 'Biru Lembut',     color: '#eff6ff' },
+                { name: 'Hijau Lembut',    color: '#ecfdf5' },
+                { name: 'Lavender',        color: '#f5f3ff' },
+                { name: 'Abu Gelap',       color: '#1e293b' },
+                { name: 'Malam (Dark)',    color: '#0f172a' }
+            ];
+
+            /* ============================
+               2. APPLICATION STATE
+               ============================ */
+            const state = {
+                title: 'Alur Sistem & Ide',
+                canvasBg: '#f8fafc',
+                mode: 'edit', // 'edit' | 'view'
+                zoom: 1,
+                panX: 40,
+                panY: 85,
+                cards: [],
+                connections: [],
+                selectedCardId: null,
+                selectedConnId: null,
+                // Multi-tag filter
+                filterTags: [],
+                filterMode: 'or', // 'or' | 'and'
+                // Preview tab
+                previewTab: 'html', // 'html' | 'tree' | 'md'
+                // Editor temp state
+                editingCardId: null,
+                editorColor: 'blue',
+                editorTags: [],
+                editingConnId: null,
+                connColor: '#64748b',
+                settingsCanvasBg: '#f8fafc'
+            };
+
+            // Interaction tracking
+            const interaction = {
+                type: null, // 'pan' | 'drag-card' | 'connect' | 'pinch'
+                startX: 0,
+                startY: 0,
+                origPanX: 0,
+                origPanY: 0,
+                cardId: null,
+                origCardX: 0,
+                origCardY: 0,
+                fromCardId: null,
+                fromPort: null,
+                // Pinch zoom tracking
+                pinchStartDist: 0,
+                pinchStartZoom: 1,
+                pinchMidX: 0,
+                pinchMidY: 0,
+                pinchWorldX: 0,
+                pinchWorldY: 0
+            };
+
+            let confirmCallback = null;
+
+            /* ============================
+               3. DOM REFERENCES
+               ============================ */
+            const elViewport = document.getElementById('canvas-viewport');
+            const elWorld = document.getElementById('canvas-world');
+            const elCardsLayer = document.getElementById('cards-layer');
+            const elConnGroup = document.getElementById('connections-group');
+            const elSvgDefs = document.getElementById('svg-defs');
+            const elTempLine = document.getElementById('temp-connection-line');
+            const elChartTitle = document.getElementById('chart-title-input');
+
+            const elCtxMenuFilter = document.getElementById('ctx-menu-filter');
+            const elCtxFilterPanel = document.getElementById('ctx-tag-filter-panel');
+            const elCtxFilterChevron = document.getElementById('ctx-filter-chevron');
+            const elTagFilterBadge = document.getElementById('tag-filter-badge');
+            const elTagFilterSearch = document.getElementById('tag-filter-search');
+            const elTagFilterList = document.getElementById('tag-filter-list');
+            const elBtnClearTagFilter = document.getElementById('btn-clear-tag-filter');
+            const elActiveFilterBar = document.getElementById('active-filter-bar');
+            const elActiveFilterCount = document.getElementById('active-filter-count');
+            const elActiveFilterPills = document.getElementById('active-filter-pills');
+
+            const elConnCtxMenu = document.getElementById('connector-context-menu');
+            const elCanvasCtxMenu = document.getElementById('canvas-context-menu');
+            let canvasCtxWorldPos = null;
+            let longPressTimer = null;
+            let longPressStartX = 0;
+            let longPressStartY = 0;
+
+            /* ============================
+               4. UTILITIES & TOAST
+               ============================ */
+            function uid(prefix) {
+                return prefix + '_' + Math.random().toString(36).slice(2, 9);
+            }
+
+            function escapeHtml(str) {
+                if (!str) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function getCardSubHeader(card) {
+                if (!card || card.useSubHeader === false) return '';
+                return (card.subHeader || '').trim();
+            }
+
+            function parseCardDateParts(dateStr) {
+                if (!dateStr) return null;
+                const parts = String(dateStr).split('-');
+                if (parts.length !== 3) return null;
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                const y = parts[0];
+                const m = parseInt(parts[1], 10);
+                const d = parseInt(parts[2], 10);
+                if (isNaN(m) || isNaN(d) || m < 1 || m > 12) return null;
+                return { y, m, d, monthName: months[m - 1] };
+            }
+
+            function formatCardDate(dateStr) {
+                const p = parseCardDateParts(dateStr);
+                if (!p) return dateStr || '';
+                return `${p.d} ${p.monthName} ${p.y}`;
+            }
+
+            function getCardDateRangeText(card) {
+                if (!card || !card.useDates) return '';
+                const start = (card.startDate || '').trim();
+                const end = (card.endDate || '').trim();
+                if (!start && !end) return '';
+                if (start && end) {
+                    const s = parseCardDateParts(start);
+                    const e = parseCardDateParts(end);
+                    if (s && e) {
+                        if (s.y === e.y && s.m === e.m && s.d === e.d) {
+                            return `${s.d} ${s.monthName} ${s.y}`;
+                        }
+                        if (s.y === e.y && s.m === e.m) {
+                            return `${s.d} - ${e.d} ${s.monthName} ${s.y}`;
+                        }
+                        if (s.y === e.y) {
+                            return `${s.d} ${s.monthName} - ${e.d} ${e.monthName} ${s.y}`;
+                        }
+                        return `${s.d} ${s.monthName} ${s.y} - ${e.d} ${e.monthName} ${e.y}`;
+                    }
+                    return start === end ? formatCardDate(start) : `${formatCardDate(start)} - ${formatCardDate(end)}`;
+                }
+                if (start) return `Mulai: ${formatCardDate(start)}`;
+                return `Akhir: ${formatCardDate(end)}`;
+            }
+
+            function htmlToPlainText(html) {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = (html || '')
+                    .replace(/<br\s*\/?>/gi, '\n')
+                    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+                    .replace(/<li[^>]*>/gi, '• ');
+                return (tmp.textContent || tmp.innerText || '')
+                    .replace(/\n{3,}/g, '\n\n')
+                    .trim();
+            }
+
+            function showToast(msg, type = 'info') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                const bg = type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-800';
+                toast.className = `${bg} text-white text-xs font-medium px-4 py-2 rounded-xl shadow-lg transition-all duration-200 opacity-0 translate-y-2`;
+                toast.textContent = msg;
+                container.appendChild(toast);
+                requestAnimationFrame(() => {
+                    toast.classList.remove('opacity-0', 'translate-y-2');
+                });
+                setTimeout(() => {
+                    toast.classList.add('opacity-0', 'translate-y-2');
+                    setTimeout(() => toast.remove(), 220);
+                }, 2400);
+            }
+
+            function openConfirm(title, message, onOk) {
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                confirmCallback = onOk;
+                document.getElementById('confirm-modal').classList.remove('hidden');
+            }
+
+            function closeConfirm() {
+                document.getElementById('confirm-modal').classList.add('hidden');
+                confirmCallback = null;
+            }
+
+            function saveToLocalStorage() {
+                try {
+                    const payload = {
+                        title: state.title,
+                        canvasBg: state.canvasBg,
+                        cards: state.cards,
+                        connections: state.connections
+                    };
+                    localStorage.setItem('visual_card_chart_v2', JSON.stringify(payload));
+                } catch (e) {
+                    // Ignore storage quota errors
+                }
+            }
+
+            function isDarkHex(hex) {
+                const clean = (hex || '#f8fafc').replace('#', '');
+                if (clean.length !== 6) return false;
+                const r = parseInt(clean.slice(0, 2), 16);
+                const g = parseInt(clean.slice(2, 4), 16);
+                const b = parseInt(clean.slice(4, 6), 16);
+                return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+            }
+
+            function applyCanvasBg(color) {
+                const bg = color || '#f8fafc';
+                state.canvasBg = bg;
+                document.body.style.backgroundColor = bg;
+                elViewport.style.backgroundColor = bg;
+                const dotColor = isDarkHex(bg) ? 'rgba(255, 255, 255, 0.18)' : '#cbd5e1';
+                elViewport.style.backgroundImage = `radial-gradient(${dotColor} 1.25px, transparent 1.25px)`;
+            }
+
+            /* ============================
+               5. INITIAL DATA
+               ============================ */
+            function getDefaultData() {
+                return {
+                    title: 'Alur Sistem & Ide',
+                    canvasBg: '#f8fafc',
+                    cards: [
+                        {
+                            id: 'c1',
+                            x: 60,
+                            y: 80,
+                            width: 260,
+                            color: 'blue',
+                            fontSize: 'md',
+                            header: '1. Ide & Perencanaan',
+                            subHeader: 'Tahap inisiasi konsep utama',
+                            body: '<p>Tentukan tujuan utama proyek dan kebutuhan pengguna secara ringkas.</p><ul><li>Riset masalah utama</li><li>Susun ruang lingkup</li></ul>',
+                            tags: ['perencanaan', 'prioritas']
+                        },
+                        {
+                            id: 'c2',
+                            x: 410,
+                            y: 80,
+                            width: 260,
+                            color: 'indigo',
+                            fontSize: 'md',
+                            header: '2. Desain & Prototipe',
+                            subHeader: 'Alur antarmuka & interaksi',
+                            body: '<p>Buat wireframe dan struktur komponen agar mudah dipahami tim.</p>',
+                            tags: ['desain', 'ui-ux']
+                        },
+                        {
+                            id: 'c3',
+                            x: 410,
+                            y: 350,
+                            width: 260,
+                            color: 'emerald',
+                            fontSize: 'md',
+                            header: '3. Pengembangan & Uji',
+                            subHeader: 'Implementasi dan rilis bertahap',
+                            body: '<p>Bangun fitur inti lalu lakukan pengujian bersama pengguna awal.</p>',
+                            tags: ['dev', 'prioritas']
+                        }
+                    ],
+                    connections: [
+                        { id: 'conn1', from: 'c1', fromPort: 'right', to: 'c2', toPort: 'left', label: 'Lanjut', arrow: 'end', style: 'solid', color: '#2563eb' },
+                        { id: 'conn2', from: 'c2', fromPort: 'bottom', to: 'c3', toPort: 'top', label: 'Disetujui', arrow: 'end', style: 'solid', color: '#059669' }
+                    ]
+                };
+            }
+
+            function loadInitialData() {
+                try {
+                    const saved = localStorage.getItem('visual_card_chart_v2');
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+                            state.title = parsed.title || 'Alur Sistem & Ide';
+                            state.canvasBg = parsed.canvasBg || '#f8fafc';
+                            state.cards = parsed.cards;
+                            state.connections = Array.isArray(parsed.connections) ? parsed.connections : [];
+                            elChartTitle.value = state.title;
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    // Fallback to default
+                }
+                const def = getDefaultData();
+                state.title = def.title;
+                state.canvasBg = def.canvasBg;
+                state.cards = def.cards;
+                state.connections = def.connections;
+                elChartTitle.value = state.title;
+            }
+
+            /* ============================
+               6. MULTI-TAG FILTER LOGIC
+               ============================ */
+            function getAllTags() {
+                const counts = new Map();
+                state.cards.forEach(c => {
+                    (c.tags || []).forEach(t => {
+                        const clean = t.trim();
+                        if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
+                    });
+                });
+                return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+            }
+
+            function isCardVisible(card) {
+                if (!state.filterTags.length) return true;
+                const cardTags = (card.tags || []).map(t => t.toLowerCase());
+                if (state.filterMode === 'and') {
+                    return state.filterTags.every(ft => cardTags.includes(ft.toLowerCase()));
+                }
+                return state.filterTags.some(ft => cardTags.includes(ft.toLowerCase()));
+            }
+
+            function getVisibleCardIdSet() {
+                const set = new Set();
+                state.cards.forEach(c => {
+                    if (isCardVisible(c)) set.add(c.id);
+                });
+                return set;
+            }
+
+            function renderTagFilterUI() {
+                const allTags = getAllTags();
+                const search = (elTagFilterSearch.value || '').trim().toLowerCase();
+
+                // Update badge
+                if (state.filterTags.length > 0) {
+                    elTagFilterBadge.textContent = state.filterTags.length;
+                    elTagFilterBadge.classList.remove('hidden');
+                    elCtxMenuFilter.classList.add('bg-blue-50/70', 'text-blue-700');
+                    elCtxMenuFilter.classList.remove('text-slate-700');
+                    elBtnClearTagFilter.classList.remove('hidden');
+                } else {
+                    elTagFilterBadge.classList.add('hidden');
+                    elCtxMenuFilter.classList.remove('bg-blue-50/70', 'text-blue-700');
+                    elCtxMenuFilter.classList.add('text-slate-700');
+                    elBtnClearTagFilter.classList.add('hidden');
+                }
+
+                // Match mode buttons
+                const btnOr = document.getElementById('btn-match-or');
+                const btnAnd = document.getElementById('btn-match-and');
+                if (state.filterMode === 'or') {
+                    btnOr.className = 'flex-1 py-1 rounded-md text-[11px] font-semibold bg-white shadow-sm text-blue-600 transition';
+                    btnAnd.className = 'flex-1 py-1 rounded-md text-[11px] font-medium text-slate-500 hover:text-slate-700 transition';
+                } else {
+                    btnAnd.className = 'flex-1 py-1 rounded-md text-[11px] font-semibold bg-white shadow-sm text-blue-600 transition';
+                    btnOr.className = 'flex-1 py-1 rounded-md text-[11px] font-medium text-slate-500 hover:text-slate-700 transition';
+                }
+
+                // Tag list inside dropdown
+                elTagFilterList.innerHTML = '';
+                const filtered = allTags.filter(([tag]) => !search || tag.toLowerCase().includes(search));
+                if (!filtered.length) {
+                    elTagFilterList.innerHTML = '<div class="text-center text-slate-400 py-3 text-[11px]">Tidak ada tag ditemukan</div>';
+                } else {
+                    filtered.forEach(([tag, count]) => {
+                        const checked = state.filterTags.includes(tag);
+                        const row = document.createElement('label');
+                        row.className = `flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition ${checked ? 'bg-blue-50 text-blue-800 font-semibold' : 'hover:bg-slate-50 text-slate-700'}`;
+                        row.innerHTML = `
+                            <span class="flex items-center gap-2 min-w-0">
+                                <input type="checkbox" ${checked ? 'checked' : ''} class="rounded text-blue-600 focus:ring-blue-500">
+                                <span class="truncate">#${escapeHtml(tag)}</span>
+                            </span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded-full ${checked ? 'bg-blue-200/70 text-blue-800' : 'bg-slate-100 text-slate-500'}">${count}</span>
+                        `;
+                        row.querySelector('input').addEventListener('change', () => {
+                            if (state.filterTags.includes(tag)) {
+                                state.filterTags = state.filterTags.filter(t => t !== tag);
+                            } else {
+                                state.filterTags.push(tag);
+                            }
+                            applyFilterAndRender();
+                        });
+                        elTagFilterList.appendChild(row);
+                    });
+                }
+
+                // Active filter floating bar
+                if (state.filterTags.length > 0) {
+                    const visibleCount = getVisibleCardIdSet().size;
+                    elActiveFilterCount.textContent = `Tampil ${visibleCount}/${state.cards.length} card (${state.filterMode.toUpperCase()}):`;
+                    elActiveFilterPills.innerHTML = '';
+                    state.filterTags.forEach(tag => {
+                        const pill = document.createElement('span');
+                        pill.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-semibold whitespace-nowrap';
+                        pill.innerHTML = `#${escapeHtml(tag)} <button type="button" class="hover:text-rose-600 ml-0.5 font-bold">×</button>`;
+                        pill.querySelector('button').addEventListener('click', () => {
+                            state.filterTags = state.filterTags.filter(t => t !== tag);
+                            applyFilterAndRender();
+                        });
+                        elActiveFilterPills.appendChild(pill);
+                    });
+                    elActiveFilterBar.classList.remove('hidden');
+                } else {
+                    elActiveFilterBar.classList.add('hidden');
+                }
+            }
+
+            function applyFilterAndRender() {
+                renderTagFilterUI();
+                renderAll();
+            }
+
+            /* ============================
+               7. VIEWPORT TRANSFORM
+               ============================ */
+            function updateWorldTransform() {
+                elWorld.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
+                const gridSize = 24 * state.zoom;
+                elViewport.style.backgroundSize = `${gridSize}px ${gridSize}px`;
+                elViewport.style.backgroundPosition = `${state.panX}px ${state.panY}px`;
+                document.getElementById('btn-zoom-reset').textContent = Math.round(state.zoom * 100) + '%';
+            }
+
+            function screenToWorld(clientX, clientY) {
+                const rect = elViewport.getBoundingClientRect();
+                return {
+                    x: (clientX - rect.left - state.panX) / state.zoom,
+                    y: (clientY - rect.top - state.panY) / state.zoom
+                };
+            }
+
+            function zoomAtPoint(newZoom, clientX, clientY) {
+                const clamped = Math.min(2.4, Math.max(0.3, newZoom));
+                const rect = elViewport.getBoundingClientRect();
+                const sx = clientX - rect.left;
+                const sy = clientY - rect.top;
+                const wx = (sx - state.panX) / state.zoom;
+                const wy = (sy - state.panY) / state.zoom;
+                state.zoom = clamped;
+                state.panX = sx - wx * clamped;
+                state.panY = sy - wy * clamped;
+                updateWorldTransform();
+            }
+
+            function fitAllCards() {
+                const visibleIds = getVisibleCardIdSet();
+                const visibleCards = state.cards.filter(c => visibleIds.has(c.id));
+                if (!visibleCards.length) return;
+
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                visibleCards.forEach(c => {
+                    const dom = document.getElementById('card-' + c.id);
+                    const w = dom ? dom.offsetWidth : (c.width || 260);
+                    const h = dom ? dom.offsetHeight : 180;
+                    minX = Math.min(minX, c.x);
+                    minY = Math.min(minY, c.y);
+                    maxX = Math.max(maxX, c.x + w);
+                    maxY = Math.max(maxY, c.y + h);
+                });
+
+                const pad = 80;
+                const contentW = Math.max(200, maxX - minX);
+                const contentH = Math.max(150, maxY - minY);
+                const vw = elViewport.clientWidth;
+                const vh = elViewport.clientHeight - 70;
+
+                const scale = Math.min(1.15, Math.max(0.35, Math.min((vw - pad * 2) / contentW, (vh - pad * 2) / contentH)));
+                state.zoom = scale;
+                state.panX = (vw - contentW * scale) / 2 - minX * scale;
+                state.panY = 70 + (vh - contentH * scale) / 2 - minY * scale;
+                updateWorldTransform();
+            }
+
+            /* ============================
+               8. CARD RENDERING
+               ============================ */
+            function createCardDOM(card) {
+                const theme = CARD_THEMES[card.color] || CARD_THEMES.blue;
+                const el = document.createElement('div');
+                el.id = 'card-' + card.id;
+                el.dataset.cardId = card.id;
+                el.className = 'chart-card' + (state.selectedCardId === card.id ? ' selected' : '');
+                el.style.left = card.x + 'px';
+                el.style.top = card.y + 'px';
+                el.style.width = (card.width || 260) + 'px';
+                el.style.borderColor = state.selectedCardId === card.id ? '#3b82f6' : theme.border;
+
+                const fSize = {
+                    sm: { header: 'text-[11px]', sub: 'text-[9px]', body: 'text-[10px]', tag: 'text-[9px]' },
+                    md: { header: 'text-sm', sub: 'text-xs', body: 'text-[13px]', tag: 'text-[11px]' },
+                    lg: { header: 'text-xl', sub: 'text-base', body: 'text-[17px]', tag: 'text-xs' }
+                }[card.fontSize || 'md'] || { header: 'text-sm', sub: 'text-xs', body: 'text-[13px]', tag: 'text-[11px]' };
+
+                const tagsHtml = (card.tags || []).length
+                    ? `<div class="px-3.5 pb-3 pt-1 flex flex-wrap gap-1.5">
+                        ${card.tags.map(t => `<span class="px-2 py-0.5 rounded-full ${fSize.tag} font-semibold" style="background:${theme.tagBg};color:${theme.tagText};">#${escapeHtml(t)}</span>`).join('')}
+                       </div>`
+                    : '';
+
+                const subHeaderText = getCardSubHeader(card);
+                const dateRangeText = getCardDateRangeText(card);
+                const dateHtml = dateRangeText
+                    ? `<div class="px-3.5 py-1.5 bg-slate-50/90 border-b border-slate-100 flex items-center gap-1.5 text-slate-600 font-medium ${fSize.tag}">
+                        <svg class="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        <span class="truncate">${escapeHtml(dateRangeText)}</span>
+                       </div>`
+                    : '';
+
+                el.innerHTML = `
+                    <!-- Colored Card Header with Header & Sub Header inside -->
+                    <div class="card-drag-handle rounded-t-[14px] px-3.5 py-2.5 flex items-start justify-between gap-2 cursor-grab active:cursor-grabbing" style="background:${theme.headerBg};color:${theme.headerText};">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-bold leading-snug break-words ${fSize.header}">${escapeHtml(card.header || 'Tanpa Judul')}</div>
+                            ${subHeaderText ? `<div class="font-normal leading-snug mt-0.5 break-words ${fSize.sub}" style="color:${theme.subText};">${escapeHtml(subHeaderText)}</div>` : ''}
+                        </div>
+                        <div class="card-edit-actions relative shrink-0 -mr-1 -mt-0.5">
+                            <button type="button" class="btn-card-menu w-6 h-6 rounded-lg hover:bg-white/20 flex items-center justify-center transition" title="Menu Card">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="5" r="2"></circle>
+                                    <circle cx="12" cy="12" r="2"></circle>
+                                    <circle cx="12" cy="19" r="2"></circle>
+                                </svg>
+                            </button>
+                            <div class="card-action-menu hidden absolute right-0 top-full mt-1.5 z-[90] w-36 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700 font-medium">
+                                <button type="button" class="btn-card-edit w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
+                                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                                    Edit
+                                </button>
+                                <button type="button" class="btn-card-dup w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
+                                    <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    Duplikat
+                                </button>
+                                <div class="my-1 border-t border-slate-100"></div>
+                                <button type="button" class="btn-card-del w-full px-3 py-1.5 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2 transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path></svg>
+                                    Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${dateHtml}
+
+                    <!-- Card Body -->
+                    <div class="card-body-content px-3.5 py-2.5 text-slate-700 ${fSize.body}">
+                        ${card.body || '<span class="text-slate-400 italic">Tidak ada catatan</span>'}
+                    </div>
+
+                    ${tagsHtml}
+
+                    <!-- 4 Connection Ports -->
+                    <div class="port-dot port-top" data-port="top" title="Tarik untuk hubungkan"></div>
+                    <div class="port-dot port-right" data-port="right" title="Tarik untuk hubungkan"></div>
+                    <div class="port-dot port-bottom" data-port="bottom" title="Tarik untuk hubungkan"></div>
+                    <div class="port-dot port-left" data-port="left" title="Tarik untuk hubungkan"></div>
+                `;
+
+                // Card Actions (3-dot dropdown menu)
+                const btnMenu = el.querySelector('.btn-card-menu');
+                const actionMenu = el.querySelector('.card-action-menu');
+
+                btnMenu.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const isHidden = actionMenu.classList.contains('hidden');
+                    closeAllCardMenus();
+                    hideConnectorContextMenu();
+                    hideCanvasContextMenu();
+                    if (isHidden) {
+                        actionMenu.classList.remove('hidden');
+                        el.style.zIndex = '75';
+                    }
+                });
+
+                el.querySelector('.btn-card-edit').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    openCardModal(card.id);
+                });
+                el.querySelector('.btn-card-dup').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    duplicateCard(card.id);
+                });
+                el.querySelector('.btn-card-del').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    openConfirm('Hapus Card?', `Card "${card.header}" beserta garis yang terhubung akan dihapus.`, () => {
+                        state.cards = state.cards.filter(c => c.id !== card.id);
+                        state.connections = state.connections.filter(cn => cn.from !== card.id && cn.to !== card.id);
+                        saveToLocalStorage();
+                        applyFilterAndRender();
+                        showToast('Card dihapus');
+                    });
+                });
+
+                // Double click on card header opens editor in edit mode
+                el.querySelector('.card-drag-handle').addEventListener('dblclick', (e) => {
+                    if (state.mode !== 'edit') return;
+                    if (e.target.closest('.card-edit-actions')) return;
+                    e.stopPropagation();
+                    openCardModal(card.id);
+                });
+
+                // Drag card (Mouse & Touch)
+                const startCardDrag = (clientX, clientY, e) => {
+                    if (state.mode !== 'edit') return;
+                    if (e.target.closest('button') || e.target.closest('.port-dot') || e.target.closest('.card-action-menu')) return;
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    hideConnectorContextMenu();
+                    state.selectedCardId = card.id;
+                    state.selectedConnId = null;
+
+                    interaction.type = 'drag-card';
+                    interaction.cardId = card.id;
+                    interaction.startX = clientX;
+                    interaction.startY = clientY;
+                    interaction.origCardX = card.x;
+                    interaction.origCardY = card.y;
+                    el.classList.add('dragging');
+                };
+
+                el.addEventListener('mousedown', (e) => {
+                    if (e.button !== 0) return;
+                    startCardDrag(e.clientX, e.clientY, e);
+                });
+                el.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 1) return;
+                    startCardDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+                }, { passive: false });
+
+                // Connection Ports Drag (Mouse & Touch)
+                el.querySelectorAll('.port-dot').forEach(portEl => {
+                    const startConnect = (clientX, clientY, e) => {
+                        if (state.mode !== 'edit') return;
+                        e.stopPropagation();
+                        e.preventDefault();
+                        hideConnectorContextMenu();
+                        interaction.type = 'connect';
+                        interaction.fromCardId = card.id;
+                        interaction.fromPort = portEl.dataset.port;
+                        portEl.classList.add('active-port');
+                        updateTempConnection(clientX, clientY);
+                        elTempLine.classList.remove('hidden');
+                    };
+                    portEl.addEventListener('mousedown', (e) => {
+                        if (e.button !== 0) return;
+                        startConnect(e.clientX, e.clientY, e);
+                    });
+                    portEl.addEventListener('touchstart', (e) => {
+                        if (e.touches.length !== 1) return;
+                        startConnect(e.touches[0].clientX, e.touches[0].clientY, e);
+                    }, { passive: false });
+                });
+
+                return el;
+            }
+
+            function closeAllCardMenus() {
+                document.querySelectorAll('.card-action-menu').forEach(menu => menu.classList.add('hidden'));
+                document.querySelectorAll('.chart-card').forEach(cardEl => {
+                    if (!cardEl.classList.contains('dragging')) cardEl.style.zIndex = '';
+                });
+            }
+
+            function closeAllDropdowns() {
+                hideCanvasContextMenu();
+                closeAllCardMenus();
+            }
+
+            function renderCards() {
+                const visibleIds = getVisibleCardIdSet();
+                elCardsLayer.innerHTML = '';
+                state.cards.forEach(card => {
+                    if (!visibleIds.has(card.id)) return;
+                    elCardsLayer.appendChild(createCardDOM(card));
+                });
+            }
+
+            /* ============================
+               9. CONNECTORS RENDERING
+               ============================ */
+            function getPortPosition(cardId, port) {
+                const card = state.cards.find(c => c.id === cardId);
+                if (!card) return { x: 0, y: 0 };
+                const dom = document.getElementById('card-' + cardId);
+                const w = dom ? dom.offsetWidth : (card.width || 260);
+                const h = dom ? dom.offsetHeight : 160;
+                switch (port) {
+                    case 'top':    return { x: card.x + w / 2, y: card.y };
+                    case 'right':  return { x: card.x + w,     y: card.y + h / 2 };
+                    case 'bottom': return { x: card.x + w / 2, y: card.y + h };
+                    case 'left':   return { x: card.x,         y: card.y + h / 2 };
+                    default:       return { x: card.x + w / 2, y: card.y + h / 2 };
+                }
+            }
+
+            function buildBezierPath(p1, port1, p2, port2) {
+                const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+                const offset = Math.max(45, Math.min(140, dist * 0.42));
+                const dir = {
+                    top:    { x: 0, y: -1 },
+                    right:  { x: 1, y: 0 },
+                    bottom: { x: 0, y: 1 },
+                    left:   { x: -1, y: 0 }
+                };
+                const d1 = dir[port1] || { x: 1, y: 0 };
+                const d2 = dir[port2] || { x: -1, y: 0 };
+                const cp1x = p1.x + d1.x * offset;
+                const cp1y = p1.y + d1.y * offset;
+                const cp2x = p2.x + d2.x * offset;
+                const cp2y = p2.y + d2.y * offset;
+                const midX = 0.125 * p1.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * p2.x;
+                const midY = 0.125 * p1.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * p2.y;
+                return {
+                    d: `M ${p1.x} ${p1.y} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`,
+                    midX,
+                    midY
+                };
+            }
+
+            function ensureArrowMarker(color) {
+                const safeId = 'arrow-' + color.replace(/[^a-zA-Z0-9]/g, '');
+                if (!document.getElementById(safeId + '-end')) {
+                    const mEnd = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+                    mEnd.setAttribute('id', safeId + '-end');
+                    mEnd.setAttribute('viewBox', '0 0 10 10');
+                    mEnd.setAttribute('refX', '8.5');
+                    mEnd.setAttribute('refY', '5');
+                    mEnd.setAttribute('markerWidth', '6.5');
+                    mEnd.setAttribute('markerHeight', '6.5');
+                    mEnd.setAttribute('orient', 'auto');
+                    mEnd.innerHTML = `<path d="M 0 1 L 9 5 L 0 9 z" fill="${color}" />`;
+                    elSvgDefs.appendChild(mEnd);
+
+                    const mStart = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+                    mStart.setAttribute('id', safeId + '-start');
+                    mStart.setAttribute('viewBox', '0 0 10 10');
+                    mStart.setAttribute('refX', '1.5');
+                    mStart.setAttribute('refY', '5');
+                    mStart.setAttribute('markerWidth', '6.5');
+                    mStart.setAttribute('markerHeight', '6.5');
+                    mStart.setAttribute('orient', 'auto');
+                    mStart.innerHTML = `<path d="M 10 1 L 1 5 L 10 9 z" fill="${color}" />`;
+                    elSvgDefs.appendChild(mStart);
+                }
+                return safeId;
+            }
+
+            function renderConnections() {
+                const visibleIds = getVisibleCardIdSet();
+                elConnGroup.innerHTML = '';
+
+                state.connections.forEach(conn => {
+                    if (!visibleIds.has(conn.from) || !visibleIds.has(conn.to)) return;
+
+                    const p1 = getPortPosition(conn.from, conn.fromPort);
+                    const p2 = getPortPosition(conn.to, conn.toPort);
+                    const { d, midX, midY } = buildBezierPath(p1, conn.fromPort, p2, conn.toPort);
+                    const color = conn.color || '#64748b';
+                    const markerBase = ensureArrowMarker(color);
+
+                    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                    g.setAttribute('class', 'connector-group' + (state.selectedConnId === conn.id ? ' selected' : ''));
+                    g.dataset.connId = conn.id;
+
+                    // Wide invisible touch/click target
+                    const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    hitPath.setAttribute('d', d);
+                    hitPath.setAttribute('class', 'connector-hit');
+                    g.appendChild(hitPath);
+
+                    // Visible styled curve
+                    const visPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    visPath.setAttribute('d', d);
+                    visPath.setAttribute('class', 'connector-visible');
+                    visPath.setAttribute('stroke', color);
+                    visPath.setAttribute('stroke-width', state.selectedConnId === conn.id ? '3.5' : '2.4');
+                    if (conn.style === 'dashed') visPath.setAttribute('stroke-dasharray', '8,6');
+                    if (conn.style === 'dotted') visPath.setAttribute('stroke-dasharray', '2.5,5');
+
+                    if (conn.arrow === 'end' || conn.arrow === 'both') {
+                        visPath.setAttribute('marker-end', `url(#${markerBase}-end)`);
+                    }
+                    if (conn.arrow === 'start' || conn.arrow === 'both') {
+                        visPath.setAttribute('marker-start', `url(#${markerBase}-start)`);
+                    }
+                    g.appendChild(visPath);
+
+                    // Label pill if present
+                    if (conn.label && conn.label.trim()) {
+                        const textLen = conn.label.trim().length;
+                        const boxW = Math.max(46, textLen * 6.8 + 18);
+                        const boxH = 22;
+
+                        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                        rect.setAttribute('x', midX - boxW / 2);
+                        rect.setAttribute('y', midY - boxH / 2);
+                        rect.setAttribute('width', boxW);
+                        rect.setAttribute('height', boxH);
+                        rect.setAttribute('rx', '11');
+                        rect.setAttribute('fill', '#ffffff');
+                        rect.setAttribute('stroke', color);
+                        rect.setAttribute('stroke-width', '1.4');
+                        rect.setAttribute('class', 'connector-label-bg');
+                        g.appendChild(rect);
+
+                        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                        txt.setAttribute('x', midX);
+                        txt.setAttribute('y', midY + 4);
+                        txt.setAttribute('text-anchor', 'middle');
+                        txt.setAttribute('fill', '#1e293b');
+                        txt.setAttribute('class', 'connector-label-text');
+                        txt.textContent = conn.label.trim();
+                        g.appendChild(txt);
+                    }
+
+                    // Reliable click & touch handler to open Properties / Delete menu
+                    const openMenu = (clientX, clientY, e) => {
+                        if (state.mode !== 'edit') return;
+                        e.stopPropagation();
+                        e.preventDefault();
+                        state.selectedConnId = conn.id;
+                        state.selectedCardId = null;
+                        renderConnections();
+                        showConnectorContextMenu(conn.id, clientX, clientY);
+                    };
+
+                    g.addEventListener('click', (e) => openMenu(e.clientX, e.clientY, e));
+                    g.addEventListener('touchstart', (e) => {
+                        if (e.touches.length !== 1) return;
+                        openMenu(e.touches[0].clientX, e.touches[0].clientY, e);
+                    }, { passive: false });
+
+                    elConnGroup.appendChild(g);
+                });
+            }
+
+            function updateTempConnection(clientX, clientY) {
+                if (!interaction.fromCardId) return;
+                const p1 = getPortPosition(interaction.fromCardId, interaction.fromPort);
+                const p2 = screenToWorld(clientX, clientY);
+                const { d } = buildBezierPath(p1, interaction.fromPort, p2, 'left');
+                elTempLine.setAttribute('d', d);
+            }
+
+            function renderAll() {
+                renderCards();
+                // Wait one frame so card offsetHeight is accurately measured before drawing lines
+                requestAnimationFrame(() => {
+                    renderConnections();
+                });
+            }
+
+            /* ============================
+               10. CONNECTOR CONTEXT MENU
+               ============================ */
+            function showConnectorContextMenu(connId, clientX, clientY) {
+                state.selectedConnId = connId;
+                elConnCtxMenu.classList.remove('hidden');
+                const menuW = elConnCtxMenu.offsetWidth || 180;
+                const menuH = elConnCtxMenu.offsetHeight || 42;
+                const left = Math.min(window.innerWidth - menuW - 12, Math.max(12, clientX - menuW / 2));
+                const top = Math.min(window.innerHeight - menuH - 12, Math.max(72, clientY - menuH - 14));
+                elConnCtxMenu.style.left = left + 'px';
+                elConnCtxMenu.style.top = top + 'px';
+            }
+
+            function hideConnectorContextMenu() {
+                elConnCtxMenu.classList.add('hidden');
+            }
+
+            function showCanvasContextMenu(clientX, clientY) {
+                closeAllDropdowns();
+                hideConnectorContextMenu();
+                renderTagFilterUI();
+                canvasCtxWorldPos = screenToWorld(clientX, clientY);
+                elCanvasCtxMenu.classList.remove('hidden');
+                const menuW = elCanvasCtxMenu.offsetWidth || 256;
+                const menuH = elCanvasCtxMenu.offsetHeight || 380;
+                const left = Math.min(window.innerWidth - menuW - 12, Math.max(12, clientX));
+                const top = Math.min(window.innerHeight - menuH - 12, Math.max(12, clientY));
+                elCanvasCtxMenu.style.left = left + 'px';
+                elCanvasCtxMenu.style.top = top + 'px';
+            }
+
+            function hideCanvasContextMenu() {
+                elCanvasCtxMenu.classList.add('hidden');
+                elCtxFilterPanel.classList.add('hidden');
+                elCtxFilterChevron.classList.remove('rotate-180');
+            }
+
+            function cancelLongPress() {
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }
+            }
+
+            /* ============================
+               11. CANVAS PAN, PINCH-ZOOM & DRAG
+               ============================ */
+            function getTouchDist(t1, t2) {
+                return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            }
+
+            function handlePointerMove(clientX, clientY) {
+                if (interaction.type === 'pan') {
+                    state.panX = interaction.origPanX + (clientX - interaction.startX);
+                    state.panY = interaction.origPanY + (clientY - interaction.startY);
+                    updateWorldTransform();
+                } else if (interaction.type === 'drag-card') {
+                    const card = state.cards.find(c => c.id === interaction.cardId);
+                    if (!card) return;
+                    const dx = (clientX - interaction.startX) / state.zoom;
+                    const dy = (clientY - interaction.startY) / state.zoom;
+                    card.x = Math.round(interaction.origCardX + dx);
+                    card.y = Math.round(interaction.origCardY + dy);
+                    const dom = document.getElementById('card-' + card.id);
+                    if (dom) {
+                        dom.style.left = card.x + 'px';
+                        dom.style.top = card.y + 'px';
+                    }
+                    renderConnections();
+                } else if (interaction.type === 'connect') {
+                    updateTempConnection(clientX, clientY);
+                }
+            }
+
+            function finishInteraction(clientX, clientY) {
+                if (interaction.type === 'pan') {
+                    elViewport.classList.remove('panning');
+                } else if (interaction.type === 'drag-card') {
+                    const dom = document.getElementById('card-' + interaction.cardId);
+                    if (dom) dom.classList.remove('dragging');
+                    saveToLocalStorage();
+                } else if (interaction.type === 'connect') {
+                    elTempLine.classList.add('hidden');
+                    document.querySelectorAll('.port-dot.active-port').forEach(p => p.classList.remove('active-port'));
+
+                    // Find target port or card under pointer
+                    const targetEl = document.elementFromPoint(clientX, clientY);
+                    if (targetEl) {
+                        const portEl = targetEl.closest('.port-dot');
+                        const cardEl = targetEl.closest('.chart-card');
+                        if (cardEl && cardEl.dataset.cardId !== interaction.fromCardId) {
+                            const toCardId = cardEl.dataset.cardId;
+                            let toPort = portEl ? portEl.dataset.port : null;
+                            if (!toPort) {
+                                // Choose nearest port automatically
+                                const dropWorld = screenToWorld(clientX, clientY);
+                                const ports = ['top', 'right', 'bottom', 'left'];
+                                let bestDist = Infinity;
+                                ports.forEach(p => {
+                                    const pos = getPortPosition(toCardId, p);
+                                    const d = Math.hypot(pos.x - dropWorld.x, pos.y - dropWorld.y);
+                                    if (d < bestDist) {
+                                        bestDist = d;
+                                        toPort = p;
+                                    }
+                                });
+                            }
+                            const exists = state.connections.some(cn =>
+                                cn.from === interaction.fromCardId && cn.to === toCardId &&
+                                cn.fromPort === interaction.fromPort && cn.toPort === toPort
+                            );
+                            if (!exists) {
+                                state.connections.push({
+                                    id: uid('conn'),
+                                    from: interaction.fromCardId,
+                                    fromPort: interaction.fromPort,
+                                    to: toCardId,
+                                    toPort: toPort,
+                                    label: '',
+                                    arrow: 'end',
+                                    style: 'solid',
+                                    color: '#2563eb'
+                                });
+                                saveToLocalStorage();
+                                renderConnections();
+                                showToast('Garis penghubung dibuat', 'success');
+                            }
+                        }
+                    }
+                }
+                interaction.type = null;
+            }
+
+            // Mouse events on viewport
+            elViewport.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                if (state.mode === 'edit' && (e.target.closest('.chart-card') || e.target.closest('.connector-group'))) return;
+                closeAllDropdowns();
+                hideConnectorContextMenu();
+                state.selectedCardId = null;
+                state.selectedConnId = null;
+                renderConnections();
+
+                interaction.type = 'pan';
+                interaction.startX = e.clientX;
+                interaction.startY = e.clientY;
+                interaction.origPanX = state.panX;
+                interaction.origPanY = state.panY;
+                elViewport.classList.add('panning');
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!interaction.type) return;
+                handlePointerMove(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (!interaction.type) return;
+                finishInteraction(e.clientX, e.clientY);
+            });
+
+            elViewport.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.09 : 0.91;
+                zoomAtPoint(state.zoom * factor, e.clientX, e.clientY);
+            }, { passive: false });
+
+            // Touch events on viewport (Single-finger pan, long-press context menu & Two-finger pinch-to-zoom)
+            elViewport.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    // Start pinch-to-zoom anywhere on canvas
+                    cancelLongPress();
+                    e.preventDefault();
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    const midX = (t1.clientX + t2.clientX) / 2;
+                    const midY = (t1.clientY + t2.clientY) / 2;
+                    const rect = elViewport.getBoundingClientRect();
+                    interaction.type = 'pinch';
+                    interaction.pinchStartDist = getTouchDist(t1, t2);
+                    interaction.pinchStartZoom = state.zoom;
+                    interaction.pinchWorldX = (midX - rect.left - state.panX) / state.zoom;
+                    interaction.pinchWorldY = (midY - rect.top - state.panY) / state.zoom;
+                    return;
+                }
+                if (e.touches.length === 1) {
+                    if (state.mode === 'edit' && (e.target.closest('.chart-card') || e.target.closest('.connector-group'))) return;
+                    closeAllDropdowns();
+                    hideConnectorContextMenu();
+                    state.selectedCardId = null;
+                    state.selectedConnId = null;
+                    renderConnections();
+
+                    const touchX = e.touches[0].clientX;
+                    const touchY = e.touches[0].clientY;
+                    longPressStartX = touchX;
+                    longPressStartY = touchY;
+                    cancelLongPress();
+                    longPressTimer = setTimeout(() => {
+                        longPressTimer = null;
+                        interaction.type = null;
+                        if (navigator.vibrate) navigator.vibrate(25);
+                        showCanvasContextMenu(longPressStartX, longPressStartY);
+                    }, 500);
+
+                    interaction.type = 'pan';
+                    interaction.startX = touchX;
+                    interaction.startY = touchY;
+                    interaction.origPanX = state.panX;
+                    interaction.origPanY = state.panY;
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchmove', (e) => {
+                if (longPressTimer) {
+                    if (e.touches.length !== 1 || Math.hypot(e.touches[0].clientX - longPressStartX, e.touches[0].clientY - longPressStartY) > 10) {
+                        cancelLongPress();
+                    }
+                }
+                if (interaction.type === 'pinch' && e.touches.length === 2) {
+                    e.preventDefault();
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    const dist = getTouchDist(t1, t2);
+                    if (interaction.pinchStartDist > 0) {
+                        const newZoom = Math.min(2.4, Math.max(0.3, interaction.pinchStartZoom * (dist / interaction.pinchStartDist)));
+                        const midX = (t1.clientX + t2.clientX) / 2;
+                        const midY = (t1.clientY + t2.clientY) / 2;
+                        const rect = elViewport.getBoundingClientRect();
+                        state.zoom = newZoom;
+                        state.panX = (midX - rect.left) - interaction.pinchWorldX * newZoom;
+                        state.panY = (midY - rect.top) - interaction.pinchWorldY * newZoom;
+                        updateWorldTransform();
+                    }
+                    return;
+                }
+                if (interaction.type && e.touches.length === 1) {
+                    e.preventDefault();
+                    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchend', (e) => {
+                cancelLongPress();
+                if (!interaction.type) return;
+                if (interaction.type === 'pinch') {
+                    if (e.touches.length < 2) interaction.type = null;
+                    return;
+                }
+                const touch = e.changedTouches[0];
+                finishInteraction(touch ? touch.clientX : 0, touch ? touch.clientY : 0);
+            });
+
+            window.addEventListener('touchcancel', () => {
+                cancelLongPress();
+            });
+
+            function addNewCard(worldX, worldY) {
+                const hasCustomPos = typeof worldX === 'number' && typeof worldY === 'number';
+                const target = hasCustomPos
+                    ? { x: worldX, y: worldY }
+                    : screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+                const newCard = {
+                    id: uid('c'),
+                    x: Math.round(target.x - 130 + (hasCustomPos ? 0 : (Math.random() * 40 - 20))),
+                    y: Math.round(target.y - 80 + (hasCustomPos ? 0 : (Math.random() * 40 - 20))),
+                    width: 260,
+                    color: 'blue',
+                    fontSize: 'md',
+                    header: 'Card Baru',
+                    subHeader: '',
+                    useDates: false,
+                    startDate: '',
+                    endDate: '',
+                    body: '<p>Tulis catatan atau detail di sini...</p>',
+                    tags: state.filterTags.length ? [...state.filterTags] : []
+                };
+                state.cards.push(newCard);
+                saveToLocalStorage();
+                applyFilterAndRender();
+                openCardModal(newCard.id);
+            }
+
+            function duplicateCard(cardId) {
+                const src = state.cards.find(c => c.id === cardId);
+                if (!src) return;
+                const copy = {
+                    ...src,
+                    id: uid('c'),
+                    x: src.x + 36,
+                    y: src.y + 36,
+                    header: src.header + ' (Salinan)',
+                    tags: [...(src.tags || [])]
+                };
+                state.cards.push(copy);
+                saveToLocalStorage();
+                applyFilterAndRender();
+                showToast('Card diduplikasi', 'success');
+            }
+
+            function renderEditorColorPicker() {
+                const container = document.getElementById('editor-color-picker');
+                container.innerHTML = '';
+                Object.entries(CARD_THEMES).forEach(([key, theme]) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.title = theme.name;
+                    btn.className = `w-7 h-7 rounded-full transition transform ${state.editorColor === key ? 'ring-2 ring-offset-2 ring-slate-800 scale-110' : 'hover:scale-105'}`;
+                    btn.style.backgroundColor = theme.headerBg;
+                    btn.addEventListener('click', () => {
+                        state.editorColor = key;
+                        renderEditorColorPicker();
+                    });
+                    container.appendChild(btn);
+                });
+            }
+
+            function renderEditorTags() {
+                const container = document.getElementById('editor-tags-container');
+                container.innerHTML = '';
+                state.editorTags.forEach(tag => {
+                    const pill = document.createElement('span');
+                    pill.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold';
+                    pill.innerHTML = `#${escapeHtml(tag)} <button type="button" class="hover:text-rose-600 font-bold">×</button>`;
+                    pill.querySelector('button').addEventListener('click', () => {
+                        state.editorTags = state.editorTags.filter(t => t !== tag);
+                        renderEditorTags();
+                        renderEditorTagDropdown();
+                    });
+                    container.appendChild(pill);
+                });
+            }
+
+            function renderEditorTagDropdown() {
+                const dropdown = document.getElementById('editor-tag-dropdown');
+                const input = document.getElementById('editor-tag-input');
+                if (!dropdown || !input) return;
+
+                const query = input.value.trim().replace(/^#/, '');
+                const queryLower = query.toLowerCase();
+
+                // Gabungkan semua tag dari seluruh card dan tag yang sedang dipilih di editor
+                const tagMap = new Map(getAllTags());
+                state.editorTags.forEach(t => {
+                    if (!tagMap.has(t)) tagMap.set(t, 0);
+                });
+
+                const allEntries = Array.from(tagMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+                const matched = allEntries.filter(([tag]) => !queryLower || tag.toLowerCase().includes(queryLower));
+                const exactExists = queryLower && allEntries.some(([tag]) => tag.toLowerCase() === queryLower);
+
+                dropdown.innerHTML = '';
+
+                if (query && !exactExists && !query.includes(',')) {
+                    const createBtn = document.createElement('button');
+                    createBtn.type = 'button';
+                    createBtn.className = 'w-full px-2.5 py-1.5 rounded-lg text-left hover:bg-blue-50 text-blue-700 font-semibold flex items-center gap-1.5 transition';
+                    createBtn.innerHTML = `<span class="text-sm leading-none">+</span> <span>Buat tag baru "#${escapeHtml(query)}"</span>`;
+                    createBtn.addEventListener('click', () => {
+                        if (!state.editorTags.some(t => t.toLowerCase() === queryLower)) {
+                            state.editorTags.push(query);
+                        }
+                        input.value = '';
+                        renderEditorTags();
+                        renderEditorTagDropdown();
+                        input.focus();
+                    });
+                    dropdown.appendChild(createBtn);
+                }
+
+                if (!matched.length && !query) {
+                    const empty = document.createElement('div');
+                    empty.className = 'px-2.5 py-2 text-center text-slate-400 text-[11px]';
+                    empty.textContent = 'Belum ada tag. Ketik untuk membuat tag baru.';
+                    dropdown.appendChild(empty);
+                    return;
+                }
+
+                matched.forEach(([tag, count]) => {
+                    const isSelected = state.editorTags.some(t => t.toLowerCase() === tag.toLowerCase());
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = `w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition ${isSelected ? 'bg-blue-50 text-blue-800 font-semibold' : 'hover:bg-slate-50 text-slate-700'}`;
+                    item.innerHTML = `
+                        <span class="flex items-center gap-2 min-w-0">
+                            <span class="w-4 text-center font-bold ${isSelected ? 'text-blue-600' : 'text-transparent'}">✓</span>
+                            <span class="truncate">#${escapeHtml(tag)}</span>
+                        </span>
+                        ${count > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isSelected ? 'bg-blue-200/70 text-blue-800' : 'bg-slate-100 text-slate-500'}">${count}</span>` : ''}
+                    `;
+                    item.addEventListener('click', () => {
+                        if (isSelected) {
+                            state.editorTags = state.editorTags.filter(t => t.toLowerCase() !== tag.toLowerCase());
+                        } else {
+                            state.editorTags.push(tag);
+                        }
+                        input.value = '';
+                        renderEditorTags();
+                        renderEditorTagDropdown();
+                        input.focus();
+                    });
+                    dropdown.appendChild(item);
+                });
+            }
+
+            function openEditorTagDropdown() {
+                renderEditorTagDropdown();
+                document.getElementById('editor-tag-dropdown').classList.remove('hidden');
+            }
+
+            function closeEditorTagDropdown() {
+                document.getElementById('editor-tag-dropdown').classList.add('hidden');
+            }
+
+            function openCardModal(cardId) {
+                const card = state.cards.find(c => c.id === cardId);
+                if (!card) return;
+                state.editingCardId = cardId;
+                state.editorColor = card.color || 'blue';
+                state.editorTags = [...(card.tags || [])];
+
+                const useSub = card.useSubHeader !== false;
+                const elUseSub = document.getElementById('editor-use-subheader');
+                const elSubInput = document.getElementById('editor-subheader-input');
+                const useDates = Boolean(card.useDates);
+                const elUseDates = document.getElementById('editor-use-dates');
+                const elStartDate = document.getElementById('editor-start-date');
+                const elEndDate = document.getElementById('editor-end-date');
+
+                document.getElementById('editor-header-input').value = card.header || '';
+                elUseSub.checked = useSub;
+                elSubInput.value = card.subHeader || '';
+                elSubInput.disabled = !useSub;
+                elUseDates.checked = useDates;
+                elStartDate.value = card.startDate || '';
+                elEndDate.value = card.endDate || '';
+                elStartDate.disabled = !useDates;
+                elEndDate.disabled = !useDates;
+                elEndDate.min = elStartDate.value || '';
+                elStartDate.max = elEndDate.value || '';
+                document.getElementById('editor-fontsize-select').value = card.fontSize || 'md';
+                document.getElementById('editor-body-input').innerHTML = card.body || '';
+                document.getElementById('editor-tag-input').value = '';
+
+                renderEditorColorPicker();
+                renderEditorTags();
+                closeEditorTagDropdown();
+                document.getElementById('card-modal').classList.remove('hidden');
+            }
+
+            function closeCardModal() {
+                closeEditorTagDropdown();
+                document.getElementById('card-modal').classList.add('hidden');
+                state.editingCardId = null;
+            }
+
+            function saveCardModal() {
+                const card = state.cards.find(c => c.id === state.editingCardId);
+                if (!card) return;
+                const useDates = document.getElementById('editor-use-dates').checked;
+                const startDate = document.getElementById('editor-start-date').value;
+                const endDate = document.getElementById('editor-end-date').value;
+                if (useDates && startDate && endDate && startDate > endDate) {
+                    showToast('Tanggal awal tidak boleh lebih besar dari tanggal akhir', 'error');
+                    document.getElementById('editor-end-date').focus();
+                    return;
+                }
+                card.header = document.getElementById('editor-header-input').value.trim() || 'Tanpa Judul';
+                card.useSubHeader = document.getElementById('editor-use-subheader').checked;
+                card.subHeader = document.getElementById('editor-subheader-input').value.trim();
+                card.useDates = useDates;
+                card.startDate = startDate;
+                card.endDate = endDate;
+                card.fontSize = document.getElementById('editor-fontsize-select').value;
+                card.color = state.editorColor;
+                card.body = document.getElementById('editor-body-input').innerHTML.trim();
+                card.tags = [...state.editorTags];
+
+                closeCardModal();
+                saveToLocalStorage();
+                applyFilterAndRender();
+                showToast('Card disimpan', 'success');
+            }
+
+            function addTagFromInput() {
+                const input = document.getElementById('editor-tag-input');
+                const raw = input.value.trim();
+                if (!raw) return;
+                raw.split(',').forEach(part => {
+                    const clean = part.trim().replace(/^#/, '');
+                    if (clean && !state.editorTags.some(t => t.toLowerCase() === clean.toLowerCase())) {
+                        state.editorTags.push(clean);
+                    }
+                });
+                input.value = '';
+                renderEditorTags();
+                renderEditorTagDropdown();
+            }
+
+            /* ============================
+               13. CONNECTOR MODAL
+               ============================ */
+            function renderConnColorPicker() {
+                const container = document.getElementById('conn-color-picker');
+                container.innerHTML = '';
+                CONN_COLORS.forEach(col => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `w-7 h-7 rounded-full transition ${state.connColor === col ? 'ring-2 ring-offset-2 ring-slate-800 scale-110' : 'hover:scale-105'}`;
+                    btn.style.backgroundColor = col;
+                    btn.addEventListener('click', () => {
+                        state.connColor = col;
+                        renderConnColorPicker();
+                    });
+                    container.appendChild(btn);
+                });
+            }
+
+            function openConnModal(connId) {
+                const conn = state.connections.find(c => c.id === connId);
+                if (!conn) return;
+                hideConnectorContextMenu();
+                state.editingConnId = connId;
+                state.connColor = conn.color || '#64748b';
+                document.getElementById('conn-label-input').value = conn.label || '';
+                document.getElementById('conn-arrow-select').value = conn.arrow || 'end';
+                document.getElementById('conn-style-select').value = conn.style || 'solid';
+                renderConnColorPicker();
+                document.getElementById('conn-modal').classList.remove('hidden');
+            }
+
+            function closeConnModal() {
+                document.getElementById('conn-modal').classList.add('hidden');
+                state.editingConnId = null;
+            }
+
+            function saveConnModal() {
+                const conn = state.connections.find(c => c.id === state.editingConnId);
+                if (!conn) return;
+                conn.label = document.getElementById('conn-label-input').value.trim();
+                conn.arrow = document.getElementById('conn-arrow-select').value;
+                conn.style = document.getElementById('conn-style-select').value;
+                conn.color = state.connColor;
+                closeConnModal();
+                saveToLocalStorage();
+                renderConnections();
+                showToast('Garis diperbarui', 'success');
+            }
+
+            /* ============================
+               13B. CANVAS SETTINGS MODAL
+               ============================ */
+            function renderCanvasBgPicker() {
+                const container = document.getElementById('settings-bg-picker');
+                const hexLabel = document.getElementById('settings-bg-hex');
+                const customInput = document.getElementById('settings-bg-custom');
+                if (!container) return;
+
+                container.innerHTML = '';
+                const current = (state.settingsCanvasBg || '#f8fafc').toLowerCase();
+                if (hexLabel) hexLabel.textContent = current.toUpperCase();
+                if (customInput && /^#[0-9a-f]{6}$/i.test(current)) customInput.value = current;
+
+                CANVAS_BG_PRESETS.forEach(preset => {
+                    const isActive = preset.color.toLowerCase() === current;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.title = preset.name;
+                    btn.className = `w-8 h-8 rounded-full border border-slate-300 transition transform ${isActive ? 'ring-2 ring-offset-2 ring-blue-600 scale-110' : 'hover:scale-105'}`;
+                    btn.style.backgroundColor = preset.color;
+                    btn.addEventListener('click', () => {
+                        state.settingsCanvasBg = preset.color;
+                        renderCanvasBgPicker();
+                    });
+                    container.appendChild(btn);
+                });
+            }
+
+            function openCanvasSettingsModal() {
+                closeAllDropdowns();
+                state.settingsCanvasBg = state.canvasBg || '#f8fafc';
+                document.getElementById('settings-title-input').value = state.title || '';
+                renderCanvasBgPicker();
+                document.getElementById('canvas-settings-modal').classList.remove('hidden');
+                setTimeout(() => document.getElementById('settings-title-input').focus(), 40);
+            }
+
+            function closeCanvasSettingsModal() {
+                document.getElementById('canvas-settings-modal').classList.add('hidden');
+            }
+
+            function saveCanvasSettingsModal() {
+                const newTitle = document.getElementById('settings-title-input').value.trim() || 'Alur Sistem & Ide';
+                state.title = newTitle;
+                elChartTitle.value = newTitle;
+                applyCanvasBg(state.settingsCanvasBg || '#f8fafc');
+                closeCanvasSettingsModal();
+                saveToLocalStorage();
+                showToast('Pengaturan kanvas disimpan', 'success');
+            }
+
+            /* ============================
+               14. TEXT & HTML HIERARCHY PREVIEW
+               ============================ */
+            function buildHierarchyForest() {
+                const visibleIds = getVisibleCardIdSet();
+                const visibleCards = state.cards.filter(c => visibleIds.has(c.id));
+                const visibleConns = state.connections.filter(cn => visibleIds.has(cn.from) && visibleIds.has(cn.to));
+
+                const cardMap = new Map();
+                const childrenMap = new Map();
+                const inDegree = new Map();
+
+                visibleCards.forEach(c => {
+                    cardMap.set(c.id, c);
+                    childrenMap.set(c.id, []);
+                    inDegree.set(c.id, 0);
+                });
+
+                visibleConns.forEach(cn => {
+                    const addEdge = (parentId, childId, label) => {
+                        if (!childrenMap.has(parentId) || !cardMap.has(childId)) return;
+                        childrenMap.get(parentId).push({ childId, label: (label || '').trim() });
+                        inDegree.set(childId, (inDegree.get(childId) || 0) + 1);
+                    };
+
+                    if (cn.arrow === 'start') {
+                        addEdge(cn.to, cn.from, cn.label);
+                    } else if (cn.arrow === 'both') {
+                        addEdge(cn.from, cn.to, cn.label);
+                        addEdge(cn.to, cn.from, cn.label);
+                    } else {
+                        addEdge(cn.from, cn.to, cn.label);
+                    }
+                });
+
+                // Sort roots by top-to-bottom, left-to-right
+                const roots = visibleCards
+                    .filter(c => (inDegree.get(c.id) || 0) === 0)
+                    .sort((a, b) => (a.y - b.y) || (a.x - b.x));
+
+                // If cyclic graph has no 0-indegree root, start from top-leftmost card
+                const visitedGlobal = new Set();
+                const forest = [];
+
+                function buildNode(cardId, edgeLabel, pathSet) {
+                    visitedGlobal.add(cardId);
+                    const card = cardMap.get(cardId);
+                    const node = { card, edgeLabel, children: [], isCycleRef: false };
+                    if (pathSet.has(cardId)) {
+                        node.isCycleRef = true;
+                        return node;
+                    }
+                    const nextPath = new Set(pathSet);
+                    nextPath.add(cardId);
+                    const edges = childrenMap.get(cardId) || [];
+                    edges.forEach(edge => {
+                        node.children.push(buildNode(edge.childId, edge.label, nextPath));
+                    });
+                    return node;
+                }
+
+                roots.forEach(r => {
+                    if (!visitedGlobal.has(r.id)) {
+                        forest.push(buildNode(r.id, '', new Set()));
+                    }
+                });
+
+                // Any remaining disconnected cycles
+                visibleCards
+                    .slice()
+                    .sort((a, b) => (a.y - b.y) || (a.x - b.x))
+                    .forEach(c => {
+                        if (!visitedGlobal.has(c.id)) {
+                            forest.push(buildNode(c.id, '', new Set()));
+                        }
+                    });
+
+                return forest;
+            }
+
+            function generateWordFriendlyHtml(forest) {
+                if (!forest.length) {
+                    return '<p style="color:#64748b;font-style:italic;">Tidak ada card yang sesuai dengan filter saat ini.</p>';
+                }
+                let html = `<h1>${escapeHtml(state.title)}</h1>`;
+                if (state.filterTags.length) {
+                    html += `<p style="font-size:12px;color:#475569;margin-bottom:14px;"><em>Filter Tag Aktif (${state.filterMode.toUpperCase()}): ${state.filterTags.map(t => '#' + escapeHtml(t)).join(', ')}</em></p>`;
+                }
+
+                function renderNode(node, numPrefix, depth) {
+                    const tagLevel = Math.min(4, depth + 2); // h2, h3, h4
+                    const indentPx = depth * 22;
+                    const c = node.card;
+                    const relNote = node.edgeLabel ? ` <span style="font-weight:normal;font-size:0.88em;color:#475569;">[${escapeHtml(node.edgeLabel)}]</span>` : '';
+                    const cycleNote = node.isCycleRef ? ' <em style="font-weight:normal;color:#64748b;">(lihat bagian sebelumnya)</em>' : '';
+
+                    let out = `<div style="margin-left:${indentPx}px;margin-bottom:10px;">`;
+                    out += `<h${tagLevel} style="margin:10px 0 3px 0;">${numPrefix} ${escapeHtml(c.header)}${relNote}${cycleNote}</h${tagLevel}>`;
+                    if (!node.isCycleRef) {
+                        const subHeaderText = getCardSubHeader(c);
+                        if (subHeaderText) {
+                            out += `<p style="margin:0 0 4px 0;color:#475569;font-style:italic;">${escapeHtml(subHeaderText)}</p>`;
+                        }
+                        const dateRangeText = getCardDateRangeText(c);
+                        if (dateRangeText) {
+                            out += `<p style="margin:0 0 4px 0;font-size:12px;color:#334155;"><strong>Tanggal:</strong> ${escapeHtml(dateRangeText)}</p>`;
+                        }
+                        if (c.body && htmlToPlainText(c.body)) {
+                            out += `<div style="margin:2px 0 4px 0;">${c.body}</div>`;
+                        }
+                        if (c.tags && c.tags.length) {
+                            out += `<p style="margin:2px 0 6px 0;font-size:12px;color:#64748b;">Tag: ${c.tags.map(t => '#' + escapeHtml(t)).join(', ')}</p>`;
+                        }
+                    }
+                    out += `</div>`;
+
+                    node.children.forEach((child, idx) => {
+                        out += renderNode(child, `${numPrefix}.${idx + 1}`, depth + 1);
+                    });
+                    return out;
+                }
+
+                forest.forEach((root, idx) => {
+                    html += renderNode(root, `${idx + 1}`, 0);
+                });
+                return html;
+            }
+
+            function generateTreeOutline(forest) {
+                if (!forest.length) return 'Tidak ada card yang sesuai dengan filter saat ini.';
+                const lines = [state.title.toUpperCase(), '='.repeat(Math.max(12, state.title.length)), ''];
+
+                function walk(node, prefix, isLast, isRoot) {
+                    const c = node.card;
+                    const branch = isRoot ? '' : (isLast ? '└─ ' : '├─ ');
+                    const edge = node.edgeLabel ? `[${node.edgeLabel}] ` : '';
+                    const cycle = node.isCycleRef ? ' (kembali ke node sebelumnya)' : '';
+                    lines.push(`${prefix}${branch}${edge}${c.header}${cycle}`);
+
+                    const childPrefix = isRoot ? '' : prefix + (isLast ? '   ' : '│  ');
+                    if (!node.isCycleRef) {
+                        const subHeaderText = getCardSubHeader(c);
+                        if (subHeaderText) lines.push(`${childPrefix}   Sub: ${subHeaderText}`);
+                        const dateRangeText = getCardDateRangeText(c);
+                        if (dateRangeText) lines.push(`${childPrefix}   Tanggal: ${dateRangeText}`);
+                        const plain = htmlToPlainText(c.body);
+                        if (plain) {
+                            plain.split('\n').forEach(line => {
+                                if (line.trim()) lines.push(`${childPrefix}   ${line.trim()}`);
+                            });
+                        }
+                        if (c.tags && c.tags.length) {
+                            lines.push(`${childPrefix}   Tag: ${c.tags.map(t => '#' + t).join(' ')}`);
+                        }
+                    }
+
+                    node.children.forEach((ch, idx) => {
+                        walk(ch, childPrefix, idx === node.children.length - 1, false);
+                    });
+                    if (isRoot) lines.push('');
+                }
+
+                forest.forEach((root, idx) => walk(root, '', idx === forest.length - 1, true));
+                return lines.join('\n').trim();
+            }
+
+            function generateMarkdownOutline(forest) {
+                if (!forest.length) return '_Tidak ada card yang sesuai dengan filter saat ini._';
+                const lines = [`# ${state.title}`, ''];
+
+                function walk(node, depth) {
+                    const indent = '  '.repeat(depth);
+                    const c = node.card;
+                    const edge = node.edgeLabel ? `_(${node.edgeLabel})_ ` : '';
+                    const cycle = node.isCycleRef ? ' *(lihat di atas)*' : '';
+                    lines.push(`${indent}- ${edge}**${c.header}**${cycle}`);
+
+                    if (!node.isCycleRef) {
+                        const subHeaderText = getCardSubHeader(c);
+                        if (subHeaderText) lines.push(`${indent}  _${subHeaderText}_`);
+                        const dateRangeText = getCardDateRangeText(c);
+                        if (dateRangeText) lines.push(`${indent}  Tanggal: ${dateRangeText}`);
+                        const plain = htmlToPlainText(c.body);
+                        if (plain) {
+                            plain.split('\n').forEach(l => {
+                                if (l.trim()) lines.push(`${indent}  ${l.trim()}`);
+                            });
+                        }
+                        if (c.tags && c.tags.length) {
+                            lines.push(`${indent}  \`${c.tags.map(t => '#' + t).join(' ')}\``);
+                        }
+                    }
+
+                    node.children.forEach(ch => walk(ch, depth + 1));
+                }
+
+                forest.forEach(root => walk(root, 0));
+                return lines.join('\n').trim();
+            }
+
+            function renderPreviewContent() {
+                const forest = buildHierarchyForest();
+                const htmlOut = document.getElementById('preview-html-output');
+                const textOut = document.getElementById('preview-text-output');
+                const btnCopyLabel = document.getElementById('btn-copy-preview-label');
+                const btnDlLabel = document.getElementById('btn-download-preview-label');
+                const note = document.getElementById('preview-filter-note');
+
+                note.textContent = state.filterTags.length
+                    ? `Menampilkan hasil sesuai filter tag aktif (${state.filterTags.map(t => '#' + t).join(', ')}).`
+                    : 'Arah panah otomatis membentuk struktur Induk → Child.';
+
+                const tabs = {
+                    html: document.getElementById('tab-preview-html'),
+                    tree: document.getElementById('tab-preview-tree'),
+                    md: document.getElementById('tab-preview-md')
+                };
+                Object.entries(tabs).forEach(([k, btn]) => {
+                    btn.className = k === state.previewTab
+                        ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm transition'
+                        : 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-800 transition';
+                });
+
+                if (state.previewTab === 'html') {
+                    htmlOut.innerHTML = generateWordFriendlyHtml(forest);
+                    htmlOut.classList.remove('hidden');
+                    textOut.classList.add('hidden');
+                    btnCopyLabel.textContent = 'Salin untuk Word';
+                    btnDlLabel.textContent = 'Unduh .HTML';
+                } else if (state.previewTab === 'tree') {
+                    textOut.textContent = generateTreeOutline(forest);
+                    textOut.classList.remove('hidden');
+                    htmlOut.classList.add('hidden');
+                    btnCopyLabel.textContent = 'Salin Teks';
+                    btnDlLabel.textContent = 'Unduh .TXT';
+                } else {
+                    textOut.textContent = generateMarkdownOutline(forest);
+                    textOut.classList.remove('hidden');
+                    htmlOut.classList.add('hidden');
+                    btnCopyLabel.textContent = 'Salin Markdown';
+                    btnDlLabel.textContent = 'Unduh .MD';
+                }
+            }
+
+            function openTextPreviewModal() {
+                closeAllDropdowns();
+                renderPreviewContent();
+                document.getElementById('text-preview-modal').classList.remove('hidden');
+            }
+
+            function closeTextPreviewModal() {
+                document.getElementById('text-preview-modal').classList.add('hidden');
+            }
+
+            function copyPreviewOutput() {
+                if (state.previewTab === 'html') {
+                    const htmlEl = document.getElementById('preview-html-output');
+                    try {
+                        const range = document.createRange();
+                        range.selectNodeContents(htmlEl);
+                        const sel = window.getSelection();
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        document.execCommand('copy');
+                        sel.removeAllRanges();
+                        showToast('Format rapi disalin! Langsung Ctrl+V di Word.', 'success');
+                    } catch (e) {
+                        showToast('Gagal menyalin otomatis, silakan blok teks manual.', 'error');
+                    }
+                } else {
+                    const text = document.getElementById('preview-text-output').textContent;
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    ta.remove();
+                    showToast('Teks berhasil disalin ke clipboard!', 'success');
+                }
+            }
+
+            function downloadFile(content, filename, mimeType) {
+                const blob = new Blob([content], { type: mimeType });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 500);
+            }
+
+            function downloadPreviewOutput() {
+                const slug = (state.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                if (state.previewTab === 'html') {
+                    const bodyHtml = document.getElementById('preview-html-output').innerHTML;
+                    const doc = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${escapeHtml(state.title)}</title><style>body{font-family:Calibri,Arial,sans-serif;max-width:820px;margin:32px auto;padding:0 20px;color:#1e293b;line-height:1.6;}h1{font-size:24px;}h2{font-size:18px;}h3{font-size:15px;}h4{font-size:14px;}</style></head><body>${bodyHtml}</body></html>`;
+                    downloadFile(doc, `${slug}-dokumen.html`, 'text/html;charset=utf-8');
+                } else if (state.previewTab === 'tree') {
+                    downloadFile(document.getElementById('preview-text-output').textContent, `${slug}-outline.txt`, 'text/plain;charset=utf-8');
+                } else {
+                    downloadFile(document.getElementById('preview-text-output').textContent, `${slug}-outline.md`, 'text/markdown;charset=utf-8');
+                }
+                showToast('File berhasil diunduh', 'success');
+            }
+
+            /* ============================
+               15. EXPORTS (HTML / JPEG / JSON)
+               ============================ */
+            function exportVisualHTML() {
+                const visibleIds = getVisibleCardIdSet();
+                const cards = state.cards.filter(c => visibleIds.has(c.id));
+                const conns = state.connections.filter(cn => visibleIds.has(cn.from) && visibleIds.has(cn.to));
+
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                cards.forEach(c => {
+                    const dom = document.getElementById('card-' + c.id);
+                    const w = dom ? dom.offsetWidth : (c.width || 260);
+                    const h = dom ? dom.offsetHeight : 170;
+                    minX = Math.min(minX, c.x);
+                    minY = Math.min(minY, c.y);
+                    maxX = Math.max(maxX, c.x + w);
+                    maxY = Math.max(maxY, c.y + h);
+                });
+                if (!cards.length) { minX = 0; minY = 0; maxX = 800; maxY = 500; }
+                const pad = 40;
+                const offsetX = -minX + pad;
+                const offsetY = -minY + pad;
+                const boardW = (maxX - minX) + pad * 2;
+                const boardH = (maxY - minY) + pad * 2;
+
+                const svgPaths = conns.map(cn => {
+                    const p1 = getPortPosition(cn.from, cn.fromPort);
+                    const p2 = getPortPosition(cn.to, cn.toPort);
+                    const shifted1 = { x: p1.x + offsetX, y: p1.y + offsetY };
+                    const shifted2 = { x: p2.x + offsetX, y: p2.y + offsetY };
+                    const { d, midX, midY } = buildBezierPath(shifted1, cn.fromPort, shifted2, cn.toPort);
+                    const dash = cn.style === 'dashed' ? 'stroke-dasharray="8,6"' : cn.style === 'dotted' ? 'stroke-dasharray="2.5,5"' : '';
+                    const lbl = cn.label ? `<rect x="${midX - 36}" y="${midY - 11}" width="72" height="22" rx="11" fill="#fff" stroke="${cn.color || '#64748b'}" stroke-width="1.3"/><text x="${midX}" y="${midY + 4}" text-anchor="middle" font-size="11" font-family="Inter,sans-serif" font-weight="600" fill="#1e293b">${escapeHtml(cn.label)}</text>` : '';
+                    return `<path d="${d}" fill="none" stroke="${cn.color || '#64748b'}" stroke-width="2.4" ${dash} />${lbl}`;
+                }).join('');
+
+                const cardsHtml = cards.map(c => {
+                    const th = CARD_THEMES[c.color] || CARD_THEMES.blue;
+                    const subHeaderText = getCardSubHeader(c);
+                    const dateRangeText = getCardDateRangeText(c);
+                    const tags = (c.tags || []).map(t => `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:${th.tagBg};color:${th.tagText};margin-right:4px;">#${escapeHtml(t)}</span>`).join('');
+                    return `<div style="position:absolute;left:${c.x + offsetX}px;top:${c.y + offsetY}px;width:${c.width || 260}px;background:#fff;border:1.5px solid ${th.border};border-radius:16px;box-shadow:0 6px 18px rgba(15,23,42,.08);overflow:hidden;">
+                        <div style="background:${th.headerBg};color:${th.headerText};padding:10px 14px;">
+                            <div style="font-weight:700;font-size:14px;">${escapeHtml(c.header)}</div>
+                            ${subHeaderText ? `<div style="font-weight:400;font-size:12px;color:${th.subText};margin-top:2px;">${escapeHtml(subHeaderText)}</div>` : ''}
+                        </div>
+                        ${dateRangeText ? `<div style="padding:6px 14px;background:#f8fafc;border-bottom:1px solid #f1f5f9;font-size:11px;font-weight:600;color:#475569;">📅 ${escapeHtml(dateRangeText)}</div>` : ''}
+                        <div style="padding:10px 14px;font-size:13px;color:#334155;line-height:1.5;">${c.body || ''}</div>
+                        ${tags ? `<div style="padding:0 14px 12px;">${tags}</div>` : ''}
+                    </div>`;
+                }).join('');
+
+                const bgCol = state.canvasBg || '#f8fafc';
+                const dotCol = isDarkHex(bgCol) ? 'rgba(255,255,255,0.18)' : '#cbd5e1';
+                const titleCol = isDarkHex(bgCol) ? '#f8fafc' : '#0f172a';
+                const htmlDoc = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${escapeHtml(state.title)}</title><style>body{margin:0;background:${bgCol};font-family:Inter,system-ui,sans-serif;}h1{text-align:center;font-size:20px;color:${titleCol};margin:20px 0 8px;}.board{position:relative;margin:0 auto 40px;width:${boardW}px;height:${boardH}px;background:radial-gradient(${dotCol} 1.2px,transparent 1.2px) 0 0/24px 24px ${bgCol};}</style></head><body><h1>${escapeHtml(state.title)}</h1><div class="board"><svg width="${boardW}" height="${boardH}" style="position:absolute;inset:0;">${svgPaths}</svg>${cardsHtml}</div></body></html>`;
+                const slug = (state.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                downloadFile(htmlDoc, `${slug}.html`, 'text/html;charset=utf-8');
+                showToast('HTML berhasil diekspor', 'success');
+            }
+
+            function exportJPEG() {
+                const visibleIds = getVisibleCardIdSet();
+                const cards = state.cards.filter(c => visibleIds.has(c.id));
+                const conns = state.connections.filter(cn => visibleIds.has(cn.from) && visibleIds.has(cn.to));
+                if (!cards.length) {
+                    showToast('Tidak ada card untuk diekspor', 'error');
+                    return;
+                }
+
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                const metrics = new Map();
+                cards.forEach(c => {
+                    const dom = document.getElementById('card-' + c.id);
+                    const w = dom ? dom.offsetWidth : (c.width || 260);
+                    const h = dom ? dom.offsetHeight : 170;
+                    metrics.set(c.id, { w, h });
+                    minX = Math.min(minX, c.x);
+                    minY = Math.min(minY, c.y);
+                    maxX = Math.max(maxX, c.x + w);
+                    maxY = Math.max(maxY, c.y + h);
+                });
+
+                const pad = 60;
+                const scale = 2;
+                const width = (maxX - minX) + pad * 2;
+                const height = (maxY - minY) + pad * 2 + 40;
+                const canvas = document.createElement('canvas');
+                canvas.width = width * scale;
+                canvas.height = height * scale;
+                const ctx = canvas.getContext('2d');
+                ctx.scale(scale, scale);
+
+                // Background
+                const exportBg = state.canvasBg || '#f8fafc';
+                ctx.fillStyle = exportBg;
+                ctx.fillRect(0, 0, width, height);
+
+                // Title
+                ctx.fillStyle = isDarkHex(exportBg) ? '#f8fafc' : '#0f172a';
+                ctx.font = 'bold 18px Inter, sans-serif';
+                ctx.fillText(state.title, pad, 36);
+
+                const ox = -minX + pad;
+                const oy = -minY + pad + 32;
+
+                // Draw Connections
+                conns.forEach(cn => {
+                    const p1 = getPortPosition(cn.from, cn.fromPort);
+                    const p2 = getPortPosition(cn.to, cn.toPort);
+                    const s1 = { x: p1.x + ox, y: p1.y + oy };
+                    const s2 = { x: p2.x + ox, y: p2.y + oy };
+                    const dist = Math.hypot(s2.x - s1.x, s2.y - s1.y);
+                    const off = Math.max(45, Math.min(140, dist * 0.42));
+                    const dir = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
+                    const d1 = dir[cn.fromPort] || [1, 0];
+                    const d2 = dir[cn.toPort] || [-1, 0];
+
+                    ctx.save();
+                    ctx.strokeStyle = cn.color || '#64748b';
+                    ctx.lineWidth = 2.4;
+                    if (cn.style === 'dashed') ctx.setLineDash([8, 6]);
+                    if (cn.style === 'dotted') ctx.setLineDash([2.5, 5]);
+                    ctx.beginPath();
+                    ctx.moveTo(s1.x, s1.y);
+                    ctx.bezierCurveTo(s1.x + d1[0] * off, s1.y + d1[1] * off, s2.x + d2[0] * off, s2.y + d2[1] * off, s2.x, s2.y);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                // Draw Cards
+                cards.forEach(c => {
+                    const th = CARD_THEMES[c.color] || CARD_THEMES.blue;
+                    const subHeaderText = getCardSubHeader(c);
+                    const { w, h } = metrics.get(c.id);
+                    const x = c.x + ox;
+                    const y = c.y + oy;
+                    const headerH = subHeaderText ? 56 : 38;
+
+                    ctx.save();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.strokeStyle = th.border;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, w, h, 14);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Header bar
+                    ctx.fillStyle = th.headerBg;
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, w, headerH, [14, 14, 0, 0]);
+                    ctx.fill();
+
+                    ctx.fillStyle = th.headerText;
+                    ctx.font = 'bold 13px Inter, sans-serif';
+                    ctx.fillText(c.header.slice(0, 34), x + 14, y + 23);
+                    if (subHeaderText) {
+                        ctx.fillStyle = th.subText;
+                        ctx.font = 'normal 11px Inter, sans-serif';
+                        ctx.fillText(subHeaderText.slice(0, 40), x + 14, y + 41);
+                    }
+
+                    // Body plain text lines
+                    ctx.fillStyle = '#334155';
+                    ctx.font = 'normal 12px Inter, sans-serif';
+                    const dateRangeText = getCardDateRangeText(c);
+                    let ly = y + headerH + 22;
+                    if (dateRangeText) {
+                        ctx.fillStyle = '#475569';
+                        ctx.font = '600 11px Inter, sans-serif';
+                        ctx.fillText(dateRangeText.slice(0, 40), x + 14, ly);
+                        ly += 18;
+                        ctx.fillStyle = '#334155';
+                        ctx.font = 'normal 12px Inter, sans-serif';
+                    }
+                    const plain = htmlToPlainText(c.body);
+                    const words = plain.split(/\s+/);
+                    let line = '';
+                    for (const word of words) {
+                        const test = line ? line + ' ' + word : word;
+                        if (ctx.measureText(test).width > w - 28) {
+                            ctx.fillText(line, x + 14, ly);
+                            line = word;
+                            ly += 17;
+                            if (ly > y + h - 14) break;
+                        } else {
+                            line = test;
+                        }
+                    }
+                    if (line && ly <= y + h - 10) ctx.fillText(line, x + 14, ly);
+                    ctx.restore();
+                });
+
+                const url = canvas.toDataURL('image/jpeg', 0.94);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = ((state.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '.jpg';
+                a.click();
+                showToast('JPEG berhasil diekspor', 'success');
+            }
+
+            async function shareBackupJSON() {
+                closeAllDropdowns();
+                const slug = (state.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                const filename = `${slug}.json`;
+                const androidSafeFilename = `${slug}.json.txt`;
+                const jsonStr = JSON.stringify({
+                    title: state.title,
+                    canvasBg: state.canvasBg,
+                    cards: state.cards,
+                    connections: state.connections
+                }, null, 2);
+
+                if (navigator.share) {
+                    const shareTitle = state.title || 'Backup Diagram';
+
+                    // 1. Coba kirim file .json (didukung iOS Safari / beberapa browser desktop)
+                    try {
+                        const jsonFile = new File([jsonStr], filename, { type: 'application/json' });
+                        if (navigator.canShare && navigator.canShare({ files: [jsonFile] })) {
+                            await navigator.share({
+                                title: shareTitle,
+                                files: [jsonFile]
+                            });
+                            showToast('Backup JSON dibagikan', 'success');
+                            return;
+                        }
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+
+                    // 2. Chrome Android memblokir ekstensi .json, gunakan .json.txt (text/plain) yang diizinkan
+                    try {
+                        const txtFile = new File([jsonStr], androidSafeFilename, { type: 'text/plain' });
+                        if (navigator.canShare && navigator.canShare({ files: [txtFile] })) {
+                            await navigator.share({
+                                title: shareTitle,
+                                files: [txtFile]
+                            });
+                            showToast('Backup dibagikan sebagai .json.txt', 'success');
+                            return;
+                        }
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+
+                    // 3. Fallback bagikan sebagai teks jika share file tidak didukung
+                    try {
+                        await navigator.share({
+                            title: shareTitle,
+                            text: jsonStr
+                        });
+                        showToast('Data JSON dibagikan sebagai teks', 'success');
+                        return;
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                    }
+                }
+
+                // 4. Fallback terakhir unduh file jika browser/non-HTTPS tidak mendukung Web Share API
+                downloadFile(jsonStr, filename, 'application/json');
+                showToast('Share tidak didukung di halaman ini (butuh HTTPS). File JSON diunduh.', 'info');
+            }
+
+            /* ============================
+               16. MODE & DROPDOWN HELPERS
+               ============================ */
+            function setMode(mode) {
+                state.mode = mode;
+                document.body.classList.toggle('view-mode', mode === 'view');
+                document.getElementById('ctx-check-mode-edit').classList.toggle('hidden', mode !== 'edit');
+                document.getElementById('ctx-check-mode-view').classList.toggle('hidden', mode !== 'view');
+                hideConnectorContextMenu();
+                closeAllDropdowns();
+                showToast(mode === 'edit' ? 'Mode Edit aktif' : 'Mode View aktif');
+            }
+
+            /* ============================
+               16B. PWA (MANIFEST, ICON, SW & INSTALL)
+               ============================ */
+            let deferredInstallPrompt = null;
+
+            function createPwaIconBlobUrl(size) {
+                return new Promise((resolve) => {
+                    try {
+                        const c = document.createElement('canvas');
+                        c.width = size;
+                        c.height = size;
+                        const ctx = c.getContext('2d');
+                        const r = size * 0.22;
+
+                        // Gradient rounded background
+                        const grad = ctx.createLinearGradient(0, 0, size, size);
+                        grad.addColorStop(0, '#2563eb');
+                        grad.addColorStop(1, '#4f46e5');
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.roundRect(0, 0, size, size, r);
+                        ctx.fill();
+
+                        // Stylized connected cards icon
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = Math.max(4, size * 0.065);
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+
+                        const s = size;
+                        ctx.beginPath();
+                        ctx.roundRect(s * 0.18, s * 0.18, s * 0.28, s * 0.28, s * 0.06);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.roundRect(s * 0.54, s * 0.54, s * 0.28, s * 0.28, s * 0.06);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(s * 0.46, s * 0.32);
+                        ctx.lineTo(s * 0.62, s * 0.32);
+                        ctx.quadraticCurveTo(s * 0.68, s * 0.32, s * 0.68, s * 0.38);
+                        ctx.lineTo(s * 0.68, s * 0.54);
+                        ctx.stroke();
+
+                        c.toBlob((blob) => {
+                            resolve(blob ? URL.createObjectURL(blob) : '');
+                        }, 'image/png');
+                    } catch (e) {
+                        resolve('');
+                    }
+                });
+            }
+
+            async function initPwa() {
+                const icon192 = await createPwaIconBlobUrl(192);
+                const icon512 = await createPwaIconBlobUrl(512);
+
+                const favicon = document.getElementById('pwa-favicon');
+                const appleIcon = document.getElementById('pwa-apple-icon');
+                if (icon192 && favicon) favicon.href = icon192;
+                if (icon192 && appleIcon) appleIcon.href = icon192;
+
+                const manifestObj = {
+                    name: 'Visual Card Chart Builder',
+                    short_name: 'Card Chart',
+                    description: 'Buat diagram alur card interaktif, filter multi-tag, dan ekspor ke Word/HTML/JPEG.',
+                    start_url: window.location.href.startsWith('http') ? window.location.pathname : './',
+                    scope: './',
+                    display: 'standalone',
+                    orientation: 'any',
+                    background_color: state.canvasBg || '#f8fafc',
+                    theme_color: '#2563eb',
+                    icons: [
+                        ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+                        ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+                    ]
+                };
+
+                try {
+                    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                    const manifestUrl = URL.createObjectURL(manifestBlob);
+                    const manifestLink = document.getElementById('pwa-manifest-link');
+                    if (manifestLink) manifestLink.href = manifestUrl;
+                } catch (e) {
+                    // Ignore manifest blob errors in restricted contexts
+                }
+
+                // Register service worker if served over HTTPS or localhost and sw.js exists
+                if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+                    navigator.serviceWorker.register('./sw.js').catch(() => {
+                        // Optional sw.js not hosted alongside file yet
+                    });
+                }
+
+                // Capture Android Chrome native install prompt
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    deferredInstallPrompt = e;
+                    const lbl = document.getElementById('ctx-menu-install-pwa-label');
+                    if (lbl) lbl.textContent = 'Install ke Android (Siap)';
+                });
+
+                window.addEventListener('appinstalled', () => {
+                    deferredInstallPrompt = null;
+                    const lbl = document.getElementById('ctx-menu-install-pwa-label');
+                    if (lbl) lbl.textContent = 'Aplikasi Terinstall ✓';
+                    showToast('Aplikasi berhasil di-install!', 'success');
+                });
+            }
+
+            async function handleInstallPwaClick() {
+                closeAllDropdowns();
+                if (deferredInstallPrompt) {
+                    try {
+                        deferredInstallPrompt.prompt();
+                        const choice = await deferredInstallPrompt.userChoice;
+                        if (choice && choice.outcome === 'accepted') {
+                            showToast('Proses instalasi dimulai...', 'success');
+                        }
+                        deferredInstallPrompt = null;
+                        return;
+                    } catch (e) {
+                        // Fall through to helper modal
+                    }
+                }
+                openPwaModal();
+            }
+
+            function openPwaModal() {
+                const badge = document.getElementById('pwa-status-badge');
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+                if (badge) {
+                    if (isStandalone) {
+                        badge.className = 'px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 font-medium border border-emerald-100';
+                        badge.textContent = 'Aplikasi ini sudah berjalan dalam mode terinstall (Standalone).';
+                    } else if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+                        badge.className = 'px-3 py-2 rounded-xl bg-amber-50 text-amber-800 font-medium border border-amber-100';
+                        badge.textContent = 'Tips: Buka melalui HTTPS agar tombol install otomatis Android muncul, atau gunakan menu Chrome (⋮) → Tambahkan ke layar utama.';
+                    } else {
+                        badge.className = 'px-3 py-2 rounded-xl bg-blue-50 text-blue-800 font-medium border border-blue-100';
+                        badge.textContent = 'Siap di-install! Gunakan menu Chrome (⋮) → "Install aplikasi" atau "Tambahkan ke layar utama".';
+                    }
+                }
+                document.getElementById('pwa-modal').classList.remove('hidden');
+            }
+
+            function closePwaModal() {
+                document.getElementById('pwa-modal').classList.add('hidden');
+            }
+
+            function downloadPwaSwFile() {
+                const swCode = `const CACHE_NAME = 'card-chart-pwa-v1';\nconst ASSETS = ['./', './index.html', './visual-chart-builder.html', './manifest.json'];\nself.addEventListener('install', (e) => {\n  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS).catch(() => {})));\n  self.skipWaiting();\n});\nself.addEventListener('activate', (e) => {\n  e.waitUntil(self.clients.claim());\n});\nself.addEventListener('fetch', (e) => {\n  e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));\n});\n`;
+                downloadFile(swCode, 'sw.js', 'application/javascript;charset=utf-8');
+                showToast('sw.js berhasil diunduh', 'success');
+            }
+
+            function downloadPwaManifestFile() {
+                const manifestJson = JSON.stringify({
+                    name: 'Visual Card Chart Builder',
+                    short_name: 'Card Chart',
+                    start_url: './',
+                    display: 'standalone',
+                    background_color: state.canvasBg || '#f8fafc',
+                    theme_color: '#2563eb'
+                }, null, 2);
+                downloadFile(manifestJson, 'manifest.json', 'application/manifest+json;charset=utf-8');
+                showToast('manifest.json berhasil diunduh', 'success');
+            }
+
+            /* ============================
+               17. EVENT BINDINGS & INIT
+               ============================ */
+            function bindEvents() {
+                // Title input
+                elChartTitle.addEventListener('input', (e) => {
+                    state.title = e.target.value;
+                    saveToLocalStorage();
+                });
+
+                // Top-left Burger Nav Button
+                const elBtnTopBurger = document.getElementById('btn-top-burger');
+                if (elBtnTopBurger) {
+                    elBtnTopBurger.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const isOpen = !elCanvasCtxMenu.classList.contains('hidden');
+                        if (isOpen && canvasCtxWorldPos === null) {
+                            hideCanvasContextMenu();
+                        } else {
+                            const rect = elBtnTopBurger.getBoundingClientRect();
+                            showCanvasContextMenu(rect.left, rect.bottom + 10);
+                            canvasCtxWorldPos = null;
+                        }
+                    });
+                }
+
+                // Inline Multi-Tag Filter inside Canvas Context Menu
+                elCtxMenuFilter.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const isHidden = elCtxFilterPanel.classList.contains('hidden');
+                    if (isHidden) {
+                        renderTagFilterUI();
+                        elCtxFilterPanel.classList.remove('hidden');
+                        elCtxFilterChevron.classList.add('rotate-180');
+                        // Keep menu within viewport height after expanding
+                        requestAnimationFrame(() => {
+                            const rect = elCanvasCtxMenu.getBoundingClientRect();
+                            if (rect.bottom > window.innerHeight - 12) {
+                                const newTop = Math.max(12, window.innerHeight - rect.height - 12);
+                                elCanvasCtxMenu.style.top = newTop + 'px';
+                            }
+                        });
+                    } else {
+                        elCtxFilterPanel.classList.add('hidden');
+                        elCtxFilterChevron.classList.remove('rotate-180');
+                    }
+                });
+                elCtxFilterPanel.addEventListener('click', (e) => e.stopPropagation());
+                elTagFilterSearch.addEventListener('input', renderTagFilterUI);
+                document.getElementById('btn-match-or').addEventListener('click', () => {
+                    state.filterMode = 'or';
+                    applyFilterAndRender();
+                });
+                document.getElementById('btn-match-and').addEventListener('click', () => {
+                    state.filterMode = 'and';
+                    applyFilterAndRender();
+                });
+                elBtnClearTagFilter.addEventListener('click', () => {
+                    state.filterTags = [];
+                    applyFilterAndRender();
+                });
+                document.getElementById('btn-bar-reset-filter').addEventListener('click', () => {
+                    state.filterTags = [];
+                    applyFilterAndRender();
+                });
+
+                // Close menus on outside click
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('#canvas-context-menu') && !e.target.closest('#btn-top-burger')) {
+                        hideCanvasContextMenu();
+                    }
+                    if (!e.target.closest('.card-edit-actions')) {
+                        closeAllCardMenus();
+                    }
+                    if (!e.target.closest('#editor-tag-combobox')) closeEditorTagDropdown();
+                    if (!e.target.closest('#connector-context-menu') && !e.target.closest('.connector-group')) {
+                        hideConnectorContextMenu();
+                    }
+                });
+
+                // Right-click on canvas to open Canvas Context Menu
+                elViewport.addEventListener('contextmenu', (e) => {
+                    if (state.mode === 'edit' && (e.target.closest('.chart-card') || e.target.closest('.connector-group'))) return;
+                    e.preventDefault();
+                    showCanvasContextMenu(e.clientX, e.clientY);
+                });
+
+                // Canvas Context Menu Items
+                document.getElementById('ctx-menu-add-card').addEventListener('click', () => {
+                    const pos = canvasCtxWorldPos;
+                    hideCanvasContextMenu();
+                    if (pos) {
+                        addNewCard(pos.x, pos.y);
+                    } else {
+                        addNewCard();
+                    }
+                });
+                document.getElementById('ctx-menu-canvas-settings').addEventListener('click', openCanvasSettingsModal);
+                document.getElementById('ctx-menu-mode-edit').addEventListener('click', () => setMode('edit'));
+                document.getElementById('ctx-menu-mode-view').addEventListener('click', () => setMode('view'));
+                document.getElementById('ctx-menu-text-preview').addEventListener('click', openTextPreviewModal);
+                document.getElementById('ctx-menu-export-html').addEventListener('click', () => { closeAllDropdowns(); exportVisualHTML(); });
+                document.getElementById('ctx-menu-export-jpeg').addEventListener('click', () => { closeAllDropdowns(); exportJPEG(); });
+                document.getElementById('ctx-menu-export-json').addEventListener('click', () => {
+                    closeAllDropdowns();
+                    const slug = (state.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                    downloadFile(JSON.stringify({ title: state.title, canvasBg: state.canvasBg, cards: state.cards, connections: state.connections }, null, 2), `${slug}.json`, 'application/json');
+                    showToast('Backup JSON diunduh', 'success');
+                });
+                document.getElementById('ctx-menu-share-json').addEventListener('click', shareBackupJSON);
+                document.getElementById('ctx-menu-import-json').addEventListener('click', () => {
+                    closeAllDropdowns();
+                    document.getElementById('input-import-json').click();
+                });
+                document.getElementById('ctx-menu-install-pwa').addEventListener('click', handleInstallPwaClick);
+                document.getElementById('btn-close-pwa-modal').addEventListener('click', closePwaModal);
+                document.getElementById('btn-ok-pwa-modal').addEventListener('click', closePwaModal);
+                document.getElementById('btn-download-sw').addEventListener('click', downloadPwaSwFile);
+                document.getElementById('btn-download-manifest').addEventListener('click', downloadPwaManifestFile);
+                document.getElementById('input-import-json').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        try {
+                            const parsed = JSON.parse(ev.target.result);
+                            if (Array.isArray(parsed.cards)) {
+                                state.title = parsed.title || 'Diagram Impor';
+                                state.canvasBg = parsed.canvasBg || '#f8fafc';
+                                state.cards = parsed.cards;
+                                state.connections = Array.isArray(parsed.connections) ? parsed.connections : [];
+                                state.filterTags = [];
+                                elChartTitle.value = state.title;
+                                applyCanvasBg(state.canvasBg);
+                                saveToLocalStorage();
+                                applyFilterAndRender();
+                                setTimeout(fitAllCards, 60);
+                                showToast('Backup JSON berhasil dibuka', 'success');
+                            } else {
+                                showToast('Format JSON tidak valid', 'error');
+                            }
+                        } catch (err) {
+                            showToast('Gagal membaca file JSON', 'error');
+                        }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                });
+                document.getElementById('ctx-menu-reset-canvas').addEventListener('click', () => {
+                    closeAllDropdowns();
+                    openConfirm('Reset Canvas?', 'Seluruh perubahan akan dikembalikan ke contoh awal.', () => {
+                        localStorage.removeItem('visual_card_chart_v2');
+                        const def = getDefaultData();
+                        state.title = def.title;
+                        state.canvasBg = def.canvasBg;
+                        state.cards = def.cards;
+                        state.connections = def.connections;
+                        state.filterTags = [];
+                        elChartTitle.value = state.title;
+                        applyCanvasBg(state.canvasBg);
+                        applyFilterAndRender();
+                        setTimeout(fitAllCards, 60);
+                        showToast('Canvas direset');
+                    });
+                });
+
+                // Zoom Controls
+                document.getElementById('btn-zoom-in').addEventListener('click', () => zoomAtPoint(state.zoom * 1.15, window.innerWidth / 2, window.innerHeight / 2));
+                document.getElementById('btn-zoom-out').addEventListener('click', () => zoomAtPoint(state.zoom * 0.85, window.innerWidth / 2, window.innerHeight / 2));
+                document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+                    state.zoom = 1;
+                    state.panX = 40;
+                    state.panY = 85;
+                    updateWorldTransform();
+                });
+                document.getElementById('btn-fit-view').addEventListener('click', fitAllCards);
+
+                // Connector Context Menu
+                document.getElementById('ctx-conn-props').addEventListener('click', () => {
+                    if (state.selectedConnId) openConnModal(state.selectedConnId);
+                });
+                document.getElementById('ctx-conn-delete').addEventListener('click', () => {
+                    if (!state.selectedConnId) return;
+                    state.connections = state.connections.filter(c => c.id !== state.selectedConnId);
+                    state.selectedConnId = null;
+                    hideConnectorContextMenu();
+                    saveToLocalStorage();
+                    renderConnections();
+                    showToast('Garis dihapus');
+                });
+
+                // Card Modal Events
+                document.getElementById('btn-close-card-modal').addEventListener('click', closeCardModal);
+                document.getElementById('btn-cancel-card-modal').addEventListener('click', closeCardModal);
+                document.getElementById('btn-save-card-modal').addEventListener('click', saveCardModal);
+                document.getElementById('editor-use-subheader').addEventListener('change', (e) => {
+                    const subInput = document.getElementById('editor-subheader-input');
+                    subInput.disabled = !e.target.checked;
+                    if (e.target.checked) subInput.focus();
+                });
+                document.getElementById('editor-use-dates').addEventListener('change', (e) => {
+                    const startInput = document.getElementById('editor-start-date');
+                    const endInput = document.getElementById('editor-end-date');
+                    startInput.disabled = !e.target.checked;
+                    endInput.disabled = !e.target.checked;
+                    if (e.target.checked) startInput.focus();
+                });
+                document.getElementById('editor-start-date').addEventListener('change', (e) => {
+                    const startVal = e.target.value;
+                    const endInput = document.getElementById('editor-end-date');
+                    endInput.min = startVal || '';
+                    if (startVal && endInput.value && startVal > endInput.value) {
+                        endInput.value = startVal;
+                        e.target.max = startVal;
+                        showToast('Tanggal akhir disesuaikan mengikuti tanggal awal');
+                    }
+                });
+                document.getElementById('editor-end-date').addEventListener('change', (e) => {
+                    const endVal = e.target.value;
+                    const startInput = document.getElementById('editor-start-date');
+                    startInput.max = endVal || '';
+                    if (startInput.value && endVal && endVal < startInput.value) {
+                        e.target.value = startInput.value;
+                        startInput.max = startInput.value;
+                        showToast('Tanggal akhir tidak boleh lebih kecil dari tanggal awal', 'error');
+                    }
+                });
+                document.getElementById('btn-add-tag').addEventListener('click', addTagFromInput);
+                const elEditorTagInput = document.getElementById('editor-tag-input');
+                elEditorTagInput.addEventListener('focus', openEditorTagDropdown);
+                elEditorTagInput.addEventListener('input', openEditorTagDropdown);
+                elEditorTagInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addTagFromInput();
+                    } else if (e.key === 'Escape') {
+                        closeEditorTagDropdown();
+                    }
+                });
+                document.getElementById('btn-toggle-tag-dropdown').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const dd = document.getElementById('editor-tag-dropdown');
+                    if (dd.classList.contains('hidden')) {
+                        openEditorTagDropdown();
+                        elEditorTagInput.focus();
+                    } else {
+                        closeEditorTagDropdown();
+                    }
+                });
+                document.querySelectorAll('.fmt-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.getElementById('editor-body-input').focus();
+                        document.execCommand(btn.dataset.cmd, false, null);
+                    });
+                });
+
+                // Connector Modal Events
+                document.getElementById('btn-close-conn-modal').addEventListener('click', closeConnModal);
+                document.getElementById('btn-cancel-conn-modal').addEventListener('click', closeConnModal);
+                document.getElementById('btn-save-conn-modal').addEventListener('click', saveConnModal);
+                document.getElementById('btn-delete-conn-modal').addEventListener('click', () => {
+                    state.connections = state.connections.filter(c => c.id !== state.editingConnId);
+                    closeConnModal();
+                    saveToLocalStorage();
+                    renderConnections();
+                    showToast('Garis dihapus');
+                });
+
+                // Canvas Settings Modal Events
+                document.getElementById('btn-close-settings-modal').addEventListener('click', closeCanvasSettingsModal);
+                document.getElementById('btn-cancel-settings-modal').addEventListener('click', closeCanvasSettingsModal);
+                document.getElementById('btn-save-settings-modal').addEventListener('click', saveCanvasSettingsModal);
+                document.getElementById('settings-title-input').addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        saveCanvasSettingsModal();
+                    }
+                });
+                document.getElementById('settings-bg-custom').addEventListener('input', (e) => {
+                    state.settingsCanvasBg = e.target.value;
+                    renderCanvasBgPicker();
+                });
+
+                // Preview Modal Events
+                document.getElementById('btn-close-preview-modal').addEventListener('click', closeTextPreviewModal);
+                document.getElementById('tab-preview-html').addEventListener('click', () => { state.previewTab = 'html'; renderPreviewContent(); });
+                document.getElementById('tab-preview-tree').addEventListener('click', () => { state.previewTab = 'tree'; renderPreviewContent(); });
+                document.getElementById('tab-preview-md').addEventListener('click', () => { state.previewTab = 'md'; renderPreviewContent(); });
+                document.getElementById('btn-copy-preview').addEventListener('click', copyPreviewOutput);
+                document.getElementById('btn-download-preview').addEventListener('click', downloadPreviewOutput);
+
+                // Confirm Modal Events
+                document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
+                document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+                    const cb = confirmCallback;
+                    closeConfirm();
+                    if (cb) cb();
+                });
+
+                // Redraw lines smoothly on resize
+                window.addEventListener('resize', () => renderConnections());
+
+                // Mobile Anti-Page-Zoom Guards (keep top menu & bottom zoom bar always pinned)
+                ['gesturestart', 'gesturechange', 'gestureend'].forEach(evtName => {
+                    document.addEventListener(evtName, (e) => {
+                        e.preventDefault();
+                    }, { passive: false });
+                });
+
+                document.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 1) {
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+
+                document.addEventListener('touchmove', (e) => {
+                    if (e.touches.length > 1 || (typeof e.scale === 'number' && e.scale !== 1)) {
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+
+                // Reset stray page scroll if mobile keyboard shifted viewport on input focus
+                document.addEventListener('focusout', () => {
+                    setTimeout(() => window.scrollTo(0, 0), 60);
+                });
+            }
+
+            function init() {
+                loadInitialData();
+                applyCanvasBg(state.canvasBg);
+                bindEvents();
+                updateWorldTransform();
+                renderTagFilterUI();
+                renderAll();
+                initPwa();
+                setTimeout(fitAllCards, 80);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>

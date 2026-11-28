@@ -1316,7 +1316,7 @@
                                     <circle cx="12" cy="19" r="2"></circle>
                                 </svg>
                             </button>
-                            <div class="card-action-menu hidden absolute right-0 top-full mt-1.5 z-[90] w-44 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700 font-medium">
+                            <div class="card-action-menu hidden absolute right-0 top-full mt-1.5 z-[90] w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700 font-medium">
                                 <button type="button" class="btn-card-edit w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
                                     <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                     Edit
@@ -1324,6 +1324,10 @@
                                 <button type="button" class="btn-card-dup w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
                                     <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     Duplikat
+                                </button>
+                                <button type="button" class="btn-card-dup-connected w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
+                                    <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><path d="M10 6.5h4a2 2 0 0 1 2 2V14"></path></svg>
+                                    Duplikat Terkoneksi
                                 </button>
                                 <div class="my-1 border-t border-slate-100"></div>
                                 <button type="button" class="btn-card-toggle-drag w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between gap-2 transition">
@@ -1374,6 +1378,28 @@
                     }
                 });
 
+                // Right-click on card opens the 3-dot submenu at cursor position
+                el.addEventListener('contextmenu', (e) => {
+                    if (state.mode !== 'edit') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    hideConnectorContextMenu();
+                    hideCanvasContextMenu();
+                    actionMenu.classList.remove('hidden');
+                    el.style.zIndex = '75';
+
+                    const menuW = (actionMenu.offsetWidth || 192) * state.zoom;
+                    const menuH = (actionMenu.offsetHeight || 195) * state.zoom;
+                    const clampedX = Math.min(window.innerWidth - menuW - 12, Math.max(12, e.clientX));
+                    const clampedY = Math.min(window.innerHeight - menuH - 12, Math.max(12, e.clientY));
+                    const anchorRect = actionMenu.parentElement.getBoundingClientRect();
+                    actionMenu.style.right = 'auto';
+                    actionMenu.style.marginTop = '0px';
+                    actionMenu.style.left = ((clampedX - anchorRect.left) / state.zoom) + 'px';
+                    actionMenu.style.top = ((clampedY - anchorRect.top) / state.zoom) + 'px';
+                });
+
                 el.querySelector('.btn-card-edit').addEventListener('click', (e) => {
                     e.stopPropagation();
                     closeAllCardMenus();
@@ -1383,6 +1409,11 @@
                     e.stopPropagation();
                     closeAllCardMenus();
                     duplicateCard(card.id);
+                });
+                el.querySelector('.btn-card-dup-connected').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    duplicateConnectedCards(card.id);
                 });
                 el.querySelector('.btn-card-toggle-drag').addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -1474,7 +1505,13 @@
             }
 
             function closeAllCardMenus() {
-                document.querySelectorAll('.card-action-menu').forEach(menu => menu.classList.add('hidden'));
+                document.querySelectorAll('.card-action-menu').forEach(menu => {
+                    menu.classList.add('hidden');
+                    menu.style.left = '';
+                    menu.style.top = '';
+                    menu.style.right = '';
+                    menu.style.marginTop = '';
+                });
                 document.querySelectorAll('.chart-card').forEach(cardEl => {
                     if (!cardEl.classList.contains('dragging')) cardEl.style.zIndex = '';
                 });
@@ -1995,6 +2032,47 @@
                 saveToLocalStorage();
                 applyFilterAndRender();
                 showToast('Card diduplikasi', 'success');
+            }
+
+            function duplicateConnectedCards(cardId) {
+                const ids = getConnectedCardIds(cardId);
+                if (!ids.length) return;
+
+                const idMap = new Map();
+                ids.forEach(id => idMap.set(id, uid('c')));
+
+                const offset = 48;
+                const newCards = [];
+                ids.forEach(id => {
+                    const src = state.cards.find(c => c.id === id);
+                    if (!src) return;
+                    newCards.push({
+                        ...src,
+                        id: idMap.get(id),
+                        x: src.x + offset,
+                        y: src.y + offset,
+                        header: id === cardId ? src.header + ' (Salinan)' : src.header,
+                        tags: [...(src.tags || [])]
+                    });
+                });
+
+                const newConns = [];
+                state.connections.forEach(cn => {
+                    if (idMap.has(cn.from) && idMap.has(cn.to)) {
+                        newConns.push({
+                            ...cn,
+                            id: uid('conn'),
+                            from: idMap.get(cn.from),
+                            to: idMap.get(cn.to)
+                        });
+                    }
+                });
+
+                state.cards.push(...newCards);
+                state.connections.push(...newConns);
+                saveToLocalStorage();
+                applyFilterAndRender();
+                showToast(`${newCards.length} card terkoneksi diduplikasi`, 'success');
             }
 
             function renderEditorColorPicker() {

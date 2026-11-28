@@ -2395,7 +2395,7 @@
                     const cycleNote = node.isCycleRef ? ' <em style="font-weight:normal;color:#64748b;">(lihat bagian sebelumnya)</em>' : '';
 
                     let out = `<div style="margin-left:${indentPx}px;margin-bottom:10px;">`;
-                    out += `<h${tagLevel} style="margin:10px 0 3px 0;">${numPrefix} ${escapeHtml(c.header)}${relNote}${cycleNote}</h${tagLevel}>`;
+                    out += `<h${tagLevel} style="margin:10px 0 3px 0;">${numPrefix}. ${escapeHtml(c.header)}${relNote}${cycleNote}</h${tagLevel}>`;
                     if (!node.isCycleRef) {
                         const subHeaderText = getCardSubHeader(c);
                         if (subHeaderText) {

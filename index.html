@@ -242,7 +242,8 @@
         body.view-mode .port-dot,
         body.view-mode .card-edit-actions,
         body.view-mode #btn-add-card,
-        body.view-mode #ctx-canvas-add-card-wrap {
+        body.view-mode #ctx-canvas-add-card-wrap,
+        body.view-mode #toolbar-history-actions {
             display: none !important;
         }
         body.view-mode .chart-card {
@@ -309,17 +310,23 @@
                 <line x1="4" y1="17" x2="20" y2="17"></line>
             </svg>
         </button>
-        <div class="w-px h-5 bg-slate-200 shrink-0"></div>
-        <!-- Brand & Canvas Name -->
-        <div class="flex items-center gap-2 min-w-0">
-            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-                    <path d="M10 6.5h4a2 2 0 0 1 2 2V14"></path>
+        <div class="flex items-center gap-1.5 min-w-0">
+            <input id="chart-title-input" type="text" value="Alur Sistem & Ide" title="Judul Diagram" class="font-semibold text-sm text-slate-800 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded-lg px-2 py-1 outline-none w-32 sm:w-52 truncate transition">
+        </div>
+        <!-- Undo / Redo Buttons -->
+        <div id="toolbar-history-actions" class="flex items-center gap-0.5 pl-1.5 border-l border-slate-200 shrink-0">
+            <button id="btn-undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled class="w-8 h-8 rounded-xl hover:bg-slate-100 active:bg-slate-200/70 text-slate-700 flex items-center justify-center transition disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <path d="M3 7v6h6"></path>
+                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
                 </svg>
-            </div>
-            <input id="chart-title-input" type="text" value="Alur Sistem & Ide" title="Judul Diagram" class="font-semibold text-sm text-slate-800 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded-lg px-2 py-1 outline-none w-40 sm:w-56 truncate transition">
+            </button>
+            <button id="btn-redo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled class="w-8 h-8 rounded-xl hover:bg-slate-100 active:bg-slate-200/70 text-slate-700 flex items-center justify-center transition disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <path d="M21 7v6h-6"></path>
+                    <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"></path>
+                </svg>
+            </button>
         </div>
     </header>
 
@@ -844,6 +851,14 @@
 
             let confirmCallback = null;
 
+            // Undo / Redo History Stack
+            const history = {
+                stack: [],
+                index: -1,
+                max: 60
+            };
+            let titleHistoryTimer = null;
+
             /* ============================
                3. DOM REFERENCES
                ============================ */
@@ -1011,7 +1026,78 @@
             }
 
             /* ============================
-               5. INITIAL DATA
+               4B. UNDO & REDO HISTORY
+               ============================ */
+            function createHistorySnapshot() {
+                return JSON.stringify({
+                    title: state.title,
+                    canvasBg: state.canvasBg,
+                    cards: state.cards,
+                    connections: state.connections
+                });
+            }
+
+            function updateUndoRedoButtons() {
+                const btnUndo = document.getElementById('btn-undo');
+                const btnRedo = document.getElementById('btn-redo');
+                if (btnUndo) btnUndo.disabled = history.index <= 0;
+                if (btnRedo) btnRedo.disabled = history.index >= history.stack.length - 1;
+            }
+
+            function pushHistory() {
+                const snap = createHistorySnapshot();
+                if (history.index >= 0 && history.stack[history.index] === snap) {
+                    updateUndoRedoButtons();
+                    return;
+                }
+                if (history.index < history.stack.length - 1) {
+                    history.stack = history.stack.slice(0, history.index + 1);
+                }
+                history.stack.push(snap);
+                if (history.stack.length > history.max) {
+                    history.stack.shift();
+                }
+                history.index = history.stack.length - 1;
+                updateUndoRedoButtons();
+            }
+
+            function restoreHistorySnapshot(snapStr) {
+                try {
+                    const snap = JSON.parse(snapStr);
+                    state.title = snap.title || 'Alur Sistem & Ide';
+                    state.canvasBg = snap.canvasBg || '#f8fafc';
+                    state.cards = Array.isArray(snap.cards) ? snap.cards : [];
+                    state.connections = Array.isArray(snap.connections) ? snap.connections : [];
+                    state.selectedCardId = null;
+                    state.selectedConnId = null;
+                    elChartTitle.value = state.title;
+                    applyCanvasBg(state.canvasBg);
+                    hideConnectorContextMenu();
+                    closeAllDropdowns();
+                    saveToLocalStorage();
+                    applyFilterAndRender();
+                    updateUndoRedoButtons();
+                } catch (e) {
+                    // Ignore malformed snapshot
+                }
+            }
+
+            function performUndo() {
+                if (history.index <= 0) return;
+                history.index--;
+                restoreHistorySnapshot(history.stack[history.index]);
+                showToast('Undo dilakukan');
+            }
+
+            function performRedo() {
+                if (history.index >= history.stack.length - 1) return;
+                history.index++;
+                restoreHistorySnapshot(history.stack[history.index]);
+                showToast('Redo dilakukan');
+            }
+
+            /* ============================
+               5. DEFAULT DATA & INIT LOAD
                ============================ */
             function getDefaultData() {
                 return {
@@ -1020,39 +1106,51 @@
                     cards: [
                         {
                             id: 'c1',
-                            x: 60,
-                            y: 80,
+                            x: 80,
+                            y: 120,
                             width: 260,
                             color: 'blue',
                             fontSize: 'md',
                             header: '1. Ide & Perencanaan',
-                            subHeader: 'Tahap inisiasi konsep utama',
-                            body: '<p>Tentukan tujuan utama proyek dan kebutuhan pengguna secara ringkas.</p><ul><li>Riset masalah utama</li><li>Susun ruang lingkup</li></ul>',
-                            tags: ['perencanaan', 'prioritas']
+                            useSubHeader: true,
+                            subHeader: 'Tahap inisiasi konsep',
+                            useDates: false,
+                            startDate: '',
+                            endDate: '',
+                            body: '<ul><li>Tentukan tujuan utama</li><li>Kumpulkan kebutuhan pengguna</li></ul>',
+                            tags: ['perencanaan', 'inti']
                         },
                         {
                             id: 'c2',
-                            x: 410,
-                            y: 80,
+                            x: 420,
+                            y: 120,
                             width: 260,
                             color: 'indigo',
                             fontSize: 'md',
-                            header: '2. Desain & Prototipe',
-                            subHeader: 'Alur antarmuka & interaksi',
-                            body: '<p>Buat wireframe dan struktur komponen agar mudah dipahami tim.</p>',
-                            tags: ['desain', 'ui-ux']
+                            header: '2. Desain & Validasi',
+                            useSubHeader: true,
+                            subHeader: 'Review alur dan prototipe',
+                            useDates: false,
+                            startDate: '',
+                            endDate: '',
+                            body: '<p>Susun struktur card dan pastikan hubungan antar langkah sudah jelas.</p>',
+                            tags: ['desain', 'inti']
                         },
                         {
                             id: 'c3',
-                            x: 410,
-                            y: 350,
+                            x: 420,
+                            y: 340,
                             width: 260,
                             color: 'emerald',
                             fontSize: 'md',
-                            header: '3. Pengembangan & Uji',
-                            subHeader: 'Implementasi dan rilis bertahap',
-                            body: '<p>Bangun fitur inti lalu lakukan pengujian bersama pengguna awal.</p>',
-                            tags: ['dev', 'prioritas']
+                            header: '3. Implementasi & Rilis',
+                            useSubHeader: true,
+                            subHeader: 'Eksekusi akhir',
+                            useDates: false,
+                            startDate: '',
+                            endDate: '',
+                            body: '<p>Ekspor hasil diagram ke <b>HTML</b>, <b>JPEG</b>, atau salin ke <b>Word</b>.</p>',
+                            tags: ['rilis']
                         }
                     ],
                     connections: [
@@ -1426,6 +1524,7 @@
                         state.cards = state.cards.filter(c => c.id !== card.id);
                         state.connections = state.connections.filter(cn => cn.from !== card.id && cn.to !== card.id);
                         saveToLocalStorage();
+                        pushHistory();
                         applyFilterAndRender();
                         showToast('Card dihapus');
                     });
@@ -1817,6 +1916,7 @@
                     });
                     interaction.draggedCards = [];
                     saveToLocalStorage();
+                    pushHistory();
                 } else if (interaction.type === 'connect') {
                     elTempLine.classList.add('hidden');
                     document.querySelectorAll('.port-dot.active-port').forEach(p => p.classList.remove('active-port'));
@@ -1860,6 +1960,7 @@
                                     color: '#2563eb'
                                 });
                                 saveToLocalStorage();
+                                pushHistory();
                                 renderConnections();
                                 showToast('Garis penghubung dibuat', 'success');
                             }
@@ -2013,6 +2114,7 @@
                 };
                 state.cards.push(newCard);
                 saveToLocalStorage();
+                pushHistory();
                 applyFilterAndRender();
                 openCardModal(newCard.id);
             }
@@ -2030,6 +2132,7 @@
                 };
                 state.cards.push(copy);
                 saveToLocalStorage();
+                pushHistory();
                 applyFilterAndRender();
                 showToast('Card diduplikasi', 'success');
             }
@@ -2071,6 +2174,7 @@
                 state.cards.push(...newCards);
                 state.connections.push(...newConns);
                 saveToLocalStorage();
+                pushHistory();
                 applyFilterAndRender();
                 showToast(`${newCards.length} card terkoneksi diduplikasi`, 'success');
             }
@@ -2255,6 +2359,7 @@
 
                 closeCardModal();
                 saveToLocalStorage();
+                pushHistory();
                 applyFilterAndRender();
                 showToast('Card disimpan', 'success');
             }
@@ -2320,6 +2425,7 @@
                 conn.color = state.connColor;
                 closeConnModal();
                 saveToLocalStorage();
+                pushHistory();
                 renderConnections();
                 showToast('Garis diperbarui', 'success');
             }
@@ -2373,6 +2479,7 @@
                 applyCanvasBg(state.settingsCanvasBg || '#f8fafc');
                 closeCanvasSettingsModal();
                 saveToLocalStorage();
+                pushHistory();
                 showToast('Pengaturan kanvas disimpan', 'success');
             }
 
@@ -3153,44 +3260,59 @@
                 elChartTitle.addEventListener('input', (e) => {
                     state.title = e.target.value;
                     saveToLocalStorage();
+                    clearTimeout(titleHistoryTimer);
+                    titleHistoryTimer = setTimeout(pushHistory, 500);
                 });
 
-                // Top-left Burger Nav Button
-                const elBtnTopBurger = document.getElementById('btn-top-burger');
-                if (elBtnTopBurger) {
-                    elBtnTopBurger.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const isOpen = !elCanvasCtxMenu.classList.contains('hidden');
-                        if (isOpen && canvasCtxWorldPos === null) {
-                            hideCanvasContextMenu();
-                        } else {
-                            const rect = elBtnTopBurger.getBoundingClientRect();
-                            showCanvasContextMenu(rect.left, rect.bottom + 10);
-                            canvasCtxWorldPos = null;
-                        }
-                    });
-                }
+                // Undo & Redo Buttons + Keyboard Shortcuts
+                document.getElementById('btn-undo').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    performUndo();
+                });
+                document.getElementById('btn-redo').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    performRedo();
+                });
+                document.addEventListener('keydown', (e) => {
+                    if (state.mode !== 'edit') return;
+                    const active = document.activeElement;
+                    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)) {
+                        return;
+                    }
+                    const openModal = ['card-modal', 'conn-modal', 'canvas-settings-modal', 'text-preview-modal', 'pwa-modal', 'confirm-modal']
+                        .some(id => !document.getElementById(id).classList.contains('hidden'));
+                    if (openModal) return;
 
-                // Inline Multi-Tag Filter inside Canvas Context Menu
+                    const isMod = e.ctrlKey || e.metaKey;
+                    if (!isMod) return;
+                    const key = e.key.toLowerCase();
+                    if (key === 'z' && !e.shiftKey) {
+                        e.preventDefault();
+                        performUndo();
+                    } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+                        e.preventDefault();
+                        performRedo();
+                    }
+                });
+
+                // Top Burger Nav Button opens/toggles main menu
+                document.getElementById('btn-top-burger').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!elCanvasCtxMenu.classList.contains('hidden')) {
+                        hideCanvasContextMenu();
+                        return;
+                    }
+                    const rect = document.getElementById('top-toolbar').getBoundingClientRect();
+                    showCanvasContextMenu(rect.left, rect.bottom + 8);
+                    canvasCtxWorldPos = null;
+                });
+
+                // Inline Multi-Tag Filter toggle inside Context Menu
                 elCtxMenuFilter.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const isHidden = elCtxFilterPanel.classList.contains('hidden');
-                    if (isHidden) {
-                        renderTagFilterUI();
-                        elCtxFilterPanel.classList.remove('hidden');
-                        elCtxFilterChevron.classList.add('rotate-180');
-                        // Keep menu within viewport height after expanding
-                        requestAnimationFrame(() => {
-                            const rect = elCanvasCtxMenu.getBoundingClientRect();
-                            if (rect.bottom > window.innerHeight - 12) {
-                                const newTop = Math.max(12, window.innerHeight - rect.height - 12);
-                                elCanvasCtxMenu.style.top = newTop + 'px';
-                            }
-                        });
-                    } else {
-                        elCtxFilterPanel.classList.add('hidden');
-                        elCtxFilterChevron.classList.remove('rotate-180');
-                    }
+                    elCtxFilterPanel.classList.toggle('hidden', !isHidden);
+                    elCtxFilterChevron.classList.toggle('rotate-180', isHidden);
                 });
                 elCtxFilterPanel.addEventListener('click', (e) => e.stopPropagation());
                 elTagFilterSearch.addEventListener('input', renderTagFilterUI);
@@ -3282,6 +3404,7 @@
                                 elChartTitle.value = state.title;
                                 applyCanvasBg(state.canvasBg);
                                 saveToLocalStorage();
+                                pushHistory();
                                 applyFilterAndRender();
                                 setTimeout(fitAllCards, 60);
                                 showToast('Backup JSON berhasil dibuka', 'success');
@@ -3307,6 +3430,8 @@
                         state.filterTags = [];
                         elChartTitle.value = state.title;
                         applyCanvasBg(state.canvasBg);
+                        saveToLocalStorage();
+                        pushHistory();
                         applyFilterAndRender();
                         setTimeout(fitAllCards, 60);
                         showToast('Canvas direset');
@@ -3334,6 +3459,7 @@
                     state.selectedConnId = null;
                     hideConnectorContextMenu();
                     saveToLocalStorage();
+                    pushHistory();
                     renderConnections();
                     showToast('Garis dihapus');
                 });
@@ -3411,6 +3537,7 @@
                     state.connections = state.connections.filter(c => c.id !== state.editingConnId);
                     closeConnModal();
                     saveToLocalStorage();
+                    pushHistory();
                     renderConnections();
                     showToast('Garis dihapus');
                 });
@@ -3478,6 +3605,7 @@
                 loadInitialData();
                 applyCanvasBg(state.canvasBg);
                 setDragConnected(state.dragConnected, true);
+                pushHistory();
                 bindEvents();
                 updateWorldTransform();
                 renderTagFilterUI();

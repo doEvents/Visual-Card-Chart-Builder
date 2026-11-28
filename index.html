@@ -436,6 +436,23 @@
         </button>
 
         <div class="my-1 border-t border-slate-100"></div>
+        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Mode Geser Card</div>
+        <button id="ctx-menu-drag-connected" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span class="flex items-center gap-2">
+                <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="6" r="3"></circle><circle cx="18" cy="18" r="3"></circle><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"></line><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"></line></svg>
+                Ikut Semua Terkonek
+            </span>
+            <span id="ctx-check-drag-connected" class="text-blue-600 font-bold">✓</span>
+        </button>
+        <button id="ctx-menu-drag-single" type="button" class="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span class="flex items-center gap-2">
+                <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"></rect></svg>
+                Hanya Card Ini Saja
+            </span>
+            <span id="ctx-check-drag-single" class="text-blue-600 font-bold hidden">✓</span>
+        </button>
+
+        <div class="my-1 border-t border-slate-100"></div>
         <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Dokumen & Ringkasan</div>
         <button id="ctx-menu-text-preview" type="button" class="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center gap-2 text-blue-700 font-semibold">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
@@ -781,6 +798,7 @@
                 title: 'Alur Sistem & Ide',
                 canvasBg: '#f8fafc',
                 mode: 'edit', // 'edit' | 'view'
+                dragConnected: true, // true: geser semua card terkonek, false: hanya card yang digeser
                 zoom: 1,
                 panX: 40,
                 panY: 85,
@@ -812,6 +830,7 @@
                 cardId: null,
                 origCardX: 0,
                 origCardY: 0,
+                draggedCards: [],
                 fromCardId: null,
                 fromPort: null,
                 // Pinch zoom tracking
@@ -963,6 +982,7 @@
                     const payload = {
                         title: state.title,
                         canvasBg: state.canvasBg,
+                        dragConnected: state.dragConnected,
                         cards: state.cards,
                         connections: state.connections
                     };
@@ -1050,6 +1070,9 @@
                         if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
                             state.title = parsed.title || 'Alur Sistem & Ide';
                             state.canvasBg = parsed.canvasBg || '#f8fafc';
+                            if (typeof parsed.dragConnected === 'boolean') {
+                                state.dragConnected = parsed.dragConnected;
+                            }
                             state.cards = parsed.cards;
                             state.connections = Array.isArray(parsed.connections) ? parsed.connections : [];
                             elChartTitle.value = state.title;
@@ -1293,7 +1316,7 @@
                                     <circle cx="12" cy="19" r="2"></circle>
                                 </svg>
                             </button>
-                            <div class="card-action-menu hidden absolute right-0 top-full mt-1.5 z-[90] w-36 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700 font-medium">
+                            <div class="card-action-menu hidden absolute right-0 top-full mt-1.5 z-[90] w-44 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-xs text-slate-700 font-medium">
                                 <button type="button" class="btn-card-edit w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
                                     <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                     Edit
@@ -1301,6 +1324,14 @@
                                 <button type="button" class="btn-card-dup w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition">
                                     <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                     Duplikat
+                                </button>
+                                <div class="my-1 border-t border-slate-100"></div>
+                                <button type="button" class="btn-card-toggle-drag w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between gap-2 transition">
+                                    <span class="flex items-center gap-2">
+                                        <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="6" r="3"></circle><circle cx="18" cy="18" r="3"></circle><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"></line><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"></line></svg>
+                                        Gerak Semua
+                                    </span>
+                                    <span class="card-drag-mode-badge text-[10px] font-bold px-1.5 py-0.5 rounded-full ${state.dragConnected ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}">${state.dragConnected ? 'ON' : 'OFF'}</span>
                                 </button>
                                 <div class="my-1 border-t border-slate-100"></div>
                                 <button type="button" class="btn-card-del w-full px-3 py-1.5 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2 transition">
@@ -1353,6 +1384,10 @@
                     closeAllCardMenus();
                     duplicateCard(card.id);
                 });
+                el.querySelector('.btn-card-toggle-drag').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    setDragConnected(!state.dragConnected);
+                });
                 el.querySelector('.btn-card-del').addEventListener('click', (e) => {
                     e.stopPropagation();
                     closeAllCardMenus();
@@ -1389,7 +1424,17 @@
                     interaction.startY = clientY;
                     interaction.origCardX = card.x;
                     interaction.origCardY = card.y;
-                    el.classList.add('dragging');
+
+                    const idsToMove = state.dragConnected ? getConnectedCardIds(card.id) : [card.id];
+                    interaction.draggedCards = idsToMove
+                        .map(id => {
+                            const targetCard = state.cards.find(c => c.id === id);
+                            if (!targetCard) return null;
+                            const targetDom = document.getElementById('card-' + id);
+                            if (targetDom) targetDom.classList.add('dragging');
+                            return { id, origX: targetCard.x, origY: targetCard.y };
+                        })
+                        .filter(Boolean);
                 };
 
                 el.addEventListener('mousedown', (e) => {
@@ -1672,6 +1717,30 @@
             /* ============================
                11. CANVAS PAN, PINCH-ZOOM & DRAG
                ============================ */
+            function getConnectedCardIds(startCardId) {
+                const visited = new Set([startCardId]);
+                const queue = [startCardId];
+                while (queue.length > 0) {
+                    const curr = queue.shift();
+                    state.connections.forEach(cn => {
+                        let neighbor = null;
+                        if (cn.arrow === 'start') {
+                            if (cn.to === curr) neighbor = cn.from;
+                        } else if (cn.arrow === 'both') {
+                            if (cn.from === curr) neighbor = cn.to;
+                            else if (cn.to === curr) neighbor = cn.from;
+                        } else {
+                            if (cn.from === curr) neighbor = cn.to;
+                        }
+                        if (neighbor && !visited.has(neighbor)) {
+                            visited.add(neighbor);
+                            queue.push(neighbor);
+                        }
+                    });
+                }
+                return Array.from(visited);
+            }
+
             function getTouchDist(t1, t2) {
                 return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
             }
@@ -1682,17 +1751,19 @@
                     state.panY = interaction.origPanY + (clientY - interaction.startY);
                     updateWorldTransform();
                 } else if (interaction.type === 'drag-card') {
-                    const card = state.cards.find(c => c.id === interaction.cardId);
-                    if (!card) return;
                     const dx = (clientX - interaction.startX) / state.zoom;
                     const dy = (clientY - interaction.startY) / state.zoom;
-                    card.x = Math.round(interaction.origCardX + dx);
-                    card.y = Math.round(interaction.origCardY + dy);
-                    const dom = document.getElementById('card-' + card.id);
-                    if (dom) {
-                        dom.style.left = card.x + 'px';
-                        dom.style.top = card.y + 'px';
-                    }
+                    (interaction.draggedCards || []).forEach(item => {
+                        const card = state.cards.find(c => c.id === item.id);
+                        if (!card) return;
+                        card.x = Math.round(item.origX + dx);
+                        card.y = Math.round(item.origY + dy);
+                        const dom = document.getElementById('card-' + card.id);
+                        if (dom) {
+                            dom.style.left = card.x + 'px';
+                            dom.style.top = card.y + 'px';
+                        }
+                    });
                     renderConnections();
                 } else if (interaction.type === 'connect') {
                     updateTempConnection(clientX, clientY);
@@ -1703,8 +1774,11 @@
                 if (interaction.type === 'pan') {
                     elViewport.classList.remove('panning');
                 } else if (interaction.type === 'drag-card') {
-                    const dom = document.getElementById('card-' + interaction.cardId);
-                    if (dom) dom.classList.remove('dragging');
+                    (interaction.draggedCards || []).forEach(item => {
+                        const dom = document.getElementById('card-' + item.id);
+                        if (dom) dom.classList.remove('dragging');
+                    });
+                    interaction.draggedCards = [];
                     saveToLocalStorage();
                 } else if (interaction.type === 'connect') {
                     elTempLine.classList.add('hidden');
@@ -2811,8 +2885,25 @@
                 showToast(mode === 'edit' ? 'Mode Edit aktif' : 'Mode View aktif');
             }
 
+            function setDragConnected(enabled, silent = false) {
+                state.dragConnected = Boolean(enabled);
+                const chkConn = document.getElementById('ctx-check-drag-connected');
+                const chkSingle = document.getElementById('ctx-check-drag-single');
+                if (chkConn) chkConn.classList.toggle('hidden', !state.dragConnected);
+                if (chkSingle) chkSingle.classList.toggle('hidden', state.dragConnected);
+                document.querySelectorAll('.card-drag-mode-badge').forEach(badge => {
+                    badge.textContent = state.dragConnected ? 'ON' : 'OFF';
+                    badge.className = `card-drag-mode-badge text-[10px] font-bold px-1.5 py-0.5 rounded-full ${state.dragConnected ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`;
+                });
+                if (!silent) {
+                    closeAllDropdowns();
+                    saveToLocalStorage();
+                    showToast(state.dragConnected ? 'Gerak semua (arah panah berikutnya) aktif' : 'Mode geser: hanya card ini saja');
+                }
+            }
+
             /* ============================
-               16B. PWA (MANIFEST, ICON, SW & INSTALL)
+               16B. PWA SUPPORT (ANDROID INSTALL)
                ============================ */
             let deferredInstallPrompt = null;
 
@@ -2823,9 +2914,8 @@
                         c.width = size;
                         c.height = size;
                         const ctx = c.getContext('2d');
-                        const r = size * 0.22;
+                        const r = Math.round(size * 0.22);
 
-                        // Gradient rounded background
                         const grad = ctx.createLinearGradient(0, 0, size, size);
                         grad.addColorStop(0, '#2563eb');
                         grad.addColorStop(1, '#4f46e5');
@@ -2834,26 +2924,22 @@
                         ctx.roundRect(0, 0, size, size, r);
                         ctx.fill();
 
-                        // Stylized connected cards icon
                         ctx.strokeStyle = '#ffffff';
-                        ctx.lineWidth = Math.max(4, size * 0.065);
+                        ctx.lineWidth = Math.max(4, Math.round(size * 0.065));
                         ctx.lineCap = 'round';
                         ctx.lineJoin = 'round';
 
-                        const s = size;
+                        const p = size * 0.2;
+                        const box = size * 0.24;
                         ctx.beginPath();
-                        ctx.roundRect(s * 0.18, s * 0.18, s * 0.28, s * 0.28, s * 0.06);
+                        ctx.roundRect(p, p, box, box, size * 0.05);
+                        ctx.roundRect(size - p - box, size - p - box, box, box, size * 0.05);
                         ctx.stroke();
 
                         ctx.beginPath();
-                        ctx.roundRect(s * 0.54, s * 0.54, s * 0.28, s * 0.28, s * 0.06);
-                        ctx.stroke();
-
-                        ctx.beginPath();
-                        ctx.moveTo(s * 0.46, s * 0.32);
-                        ctx.lineTo(s * 0.62, s * 0.32);
-                        ctx.quadraticCurveTo(s * 0.68, s * 0.32, s * 0.68, s * 0.38);
-                        ctx.lineTo(s * 0.68, s * 0.54);
+                        ctx.moveTo(p + box, p + box / 2);
+                        ctx.lineTo(size - p - box / 2, p + box / 2);
+                        ctx.lineTo(size - p - box / 2, size - p - box);
                         ctx.stroke();
 
                         c.toBlob((blob) => {
@@ -3081,6 +3167,8 @@
                 document.getElementById('ctx-menu-canvas-settings').addEventListener('click', openCanvasSettingsModal);
                 document.getElementById('ctx-menu-mode-edit').addEventListener('click', () => setMode('edit'));
                 document.getElementById('ctx-menu-mode-view').addEventListener('click', () => setMode('view'));
+                document.getElementById('ctx-menu-drag-connected').addEventListener('click', () => setDragConnected(true));
+                document.getElementById('ctx-menu-drag-single').addEventListener('click', () => setDragConnected(false));
                 document.getElementById('ctx-menu-text-preview').addEventListener('click', openTextPreviewModal);
                 document.getElementById('ctx-menu-export-html').addEventListener('click', () => { closeAllDropdowns(); exportVisualHTML(); });
                 document.getElementById('ctx-menu-export-jpeg').addEventListener('click', () => { closeAllDropdowns(); exportJPEG(); });
@@ -3311,6 +3399,7 @@
             function init() {
                 loadInitialData();
                 applyCanvasBg(state.canvasBg);
+                setDragConnected(state.dragConnected, true);
                 bindEvents();
                 updateWorldTransform();
                 renderTagFilterUI();

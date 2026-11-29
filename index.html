@@ -358,8 +358,8 @@
             border-radius: 16px;
             background: #ffffff;
             border: 1.5px solid #e2e8f0;
-            box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
-            transition: box-shadow 0.18s ease, border-color 0.18s ease;
+            box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+            contain: layout style;
             touch-action: none;
             display: flex;
             flex-direction: column;
@@ -819,6 +819,34 @@
             color: #64748b;
         }
 
+        /* Minimap Navigasi Kanvas (Pojok Kiri Bawah) */
+        #canvas-minimap-wrap {
+            position: fixed;
+            left: 1rem;
+            bottom: 4.75rem;
+            z-index: 145;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(203, 213, 225, 0.95);
+            border-radius: 14px;
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14);
+            overflow: hidden;
+            transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.2s ease;
+        }
+        #canvas-minimap-wrap.collapsed {
+            min-width: 112px;
+        }
+        #canvas-minimap-wrap.collapsed #canvas-minimap-body {
+            display: none;
+        }
+        #canvas-minimap-canvas {
+            display: block;
+            width: 184px;
+            height: 118px;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
         /* Scrollbar polish */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -1217,6 +1245,20 @@
     <canvas id="ruler-right"></canvas>
     <div id="ruler-corner" title="Penggaris Kanvas (px)">px</div>
 
+    <!-- Minimap Navigasi Kanvas -->
+    <div id="canvas-minimap-wrap" class="select-none">
+        <div class="px-2.5 py-1 border-b border-slate-200/80 bg-slate-50/90 flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600">
+            <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-map text-blue-600"></i>
+                <span>Minimap</span>
+            </span>
+            <button id="btn-toggle-minimap" type="button" title="Sembunyikan / Tampilkan Minimap" class="w-5 h-5 rounded-md hover:bg-slate-200/80 text-slate-500 flex items-center justify-center transition">−</button>
+        </div>
+        <div id="canvas-minimap-body" class="p-1.5">
+            <canvas id="canvas-minimap-canvas"></canvas>
+        </div>
+    </div>
+
     <!-- Bottom Floating Hint Info -->
     <div id="canvas-hint-pill" class="fixed bottom-8 left-4 z-[140] bg-white/90 backdrop-blur-md border border-slate-200/90 shadow-md rounded-2xl px-3 py-2 flex items-center gap-2 text-[11px] sm:text-xs text-slate-600 pointer-events-none select-none max-w-[calc(100vw-14.5rem)]">
         <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -1267,6 +1309,13 @@
                         <span>Folder</span>
                     </button>
                 </div>
+                <button id="ctx-menu-paste-canvas" type="button" disabled class="w-full px-2.5 py-1.5 mb-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed flex items-center justify-between gap-1.5 text-emerald-700 font-semibold transition">
+                    <span class="flex items-center gap-1.5 min-w-0">
+                        <i class="fa-regular fa-paste shrink-0"></i>
+                        <span class="truncate">Paste Card di Sini</span>
+                    </span>
+                    <span id="ctx-menu-paste-canvas-hint" class="text-[10px] font-normal opacity-80 truncate max-w-[110px]">Kosong</span>
+                </button>
                 <div class="my-1 border-t border-slate-100"></div>
             </div>
 
@@ -1835,6 +1884,69 @@
         </div>
     </div>
 
+    <!-- Modal Pilihan Paste Card -->
+    <div id="paste-options-modal" class="hidden fixed inset-0 z-[216] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h3 id="paste-modal-title" class="font-bold text-slate-800 text-base">Paste ke Card</h3>
+                    <p id="paste-modal-subtitle" class="text-[11px] text-slate-500 truncate"></p>
+                </div>
+                <button id="btn-close-paste-modal" type="button" class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">✕</button>
+            </div>
+
+            <div class="p-5 space-y-3 text-xs">
+                <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-bold cursor-pointer select-none">
+                    <span class="flex items-center gap-2">
+                        <input id="chk-paste-all" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 border-blue-300 focus:ring-blue-500">
+                        <span>Pilih Semua Konten</span>
+                    </span>
+                    <span class="text-[10px] font-semibold bg-white/80 px-2 py-0.5 rounded-full">Semua</span>
+                </label>
+
+                <div id="paste-fields-grid" class="grid grid-cols-2 gap-2 pt-1">
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="header" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Header</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="subHeader" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Sub Header</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="body" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Isi Catatan</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="dates" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Tanggal</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="tags" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Tag</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="color" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Warna</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="fontSize" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Ukuran Teks</span>
+                    </label>
+                    <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer font-medium text-slate-700">
+                        <input type="checkbox" data-paste-field="shape" checked class="chk-paste-field rounded text-blue-600">
+                        <span>Tipe Bentuk</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button id="btn-cancel-paste-modal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70">Batal</button>
+                <button id="btn-confirm-paste-modal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Tempel (Paste)</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Loading Overlay Saat Membuka File Backup JSON -->
     <div id="json-loading-overlay" class="hidden fixed inset-0 z-[240] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 transition-opacity duration-200">
         <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 px-6 py-5 max-w-xs w-full flex flex-col items-center text-center gap-3">
@@ -1941,6 +2053,10 @@
                 previewTab: 'html', // 'html' | 'tree' | 'md'
                 previewRootCardId: null,
                 previewIncludeFolders: true,
+                // Clipboard Copy & Paste Card
+                clipboardCard: null,
+                pasteTargetCardId: null,
+                pasteCanvasPos: null,
                 // Editor temp state
                 editingCardId: null,
                 editorColor: 'blue',
@@ -2605,7 +2721,12 @@
                                 if (typeof parsed.dragConnected === 'boolean') state.dragConnected = parsed.dragConnected;
                                 if (parsed.tagIcons && typeof parsed.tagIcons === 'object') state.tagIcons = parsed.tagIcons;
 
-                                state.cards = parsed.cards;
+                                state.cards = parsed.cards.map(c => {
+                                    if (c && typeof c.body === 'string' && c.body.includes('--tw-')) {
+                                        c.body = sanitizePastedHtml(c.body);
+                                    }
+                                    return c;
+                                });
                                 state.connections = Array.isArray(parsed.connections) ? parsed.connections : [];
                                 state.selectedCardId = null;
                                 state.selectedConnId = null;
@@ -2644,6 +2765,208 @@
                     };
                     reader.readAsText(file);
                 }, true);
+            });
+
+            let minimapRafPending = false;
+            let minimapBoundsCache = null;
+            let minimapDragging = false;
+
+            function scheduleMinimapRender() {
+                if (minimapRafPending) return;
+                minimapRafPending = true;
+                requestAnimationFrame(() => {
+                    minimapRafPending = false;
+                    renderCanvasMinimap();
+                });
+            }
+
+            function renderCanvasMinimap() {
+                const wrap = document.getElementById('canvas-minimap-wrap');
+                const canvas = document.getElementById('canvas-minimap-canvas');
+                if (!wrap || !canvas || wrap.classList.contains('collapsed')) return;
+
+                const dpr = window.devicePixelRatio || 1;
+                const cssW = 184;
+                const cssH = 118;
+                if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+                    canvas.width = Math.round(cssW * dpr);
+                    canvas.height = Math.round(cssH * dpr);
+                }
+
+                const ctx = canvas.getContext('2d');
+                ctx.save();
+                ctx.scale(dpr, dpr);
+                ctx.clearRect(0, 0, cssW, cssH);
+
+                // Latar minimap mengikuti warna kanvas aktif
+                ctx.fillStyle = state.canvasBg || '#f8fafc';
+                ctx.fillRect(0, 0, cssW, cssH);
+
+                const active = getActiveContainer();
+                const cards = active.cards || [];
+                const conns = active.connections || [];
+
+                // Hitung batas dunia (world bounds) mencakup seluruh card dan area pandang layar saat ini
+                const viewLeft = -state.panX / state.zoom;
+                const viewTop = -state.panY / state.zoom;
+                const viewW = window.innerWidth / state.zoom;
+                const viewH = window.innerHeight / state.zoom;
+
+                let minX = viewLeft;
+                let minY = viewTop;
+                let maxX = viewLeft + viewW;
+                let maxY = viewTop + viewH;
+
+                cards.forEach(c => {
+                    const dom = document.getElementById('card-' + c.id);
+                    const w = dom ? dom.offsetWidth : (c.width || 260);
+                    const h = dom ? dom.offsetHeight : (c.type === 'folder' ? 145 : 165);
+                    if (c.x < minX) minX = c.x;
+                    if (c.y < minY) minY = c.y;
+                    if (c.x + w > maxX) maxX = c.x + w;
+                    if (c.y + h > maxY) maxY = c.y + h;
+                });
+
+                const pad = 160;
+                minX -= pad;
+                minY -= pad;
+                maxX += pad;
+                maxY += pad;
+
+                const worldW = Math.max(400, maxX - minX);
+                const worldH = Math.max(300, maxY - minY);
+                const scale = Math.min(cssW / worldW, cssH / worldH);
+                const offsetX = (cssW - worldW * scale) / 2;
+                const offsetY = (cssH - worldH * scale) / 2;
+
+                minimapBoundsCache = { minX, minY, scale, offsetX, offsetY, cssW, cssH };
+
+                const toMiniX = (wx) => offsetX + (wx - minX) * scale;
+                const toMiniY = (wy) => offsetY + (wy - minY) * scale;
+
+                // Gambar garis koneksi tipis di minimap
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+                conns.forEach(cn => {
+                    const c1 = cards.find(x => x.id === cn.from);
+                    const c2 = cards.find(x => x.id === cn.to);
+                    if (!c1 || !c2) return;
+                    const x1 = toMiniX(c1.x + (c1.width || 260) / 2);
+                    const y1 = toMiniY(c1.y + 70);
+                    const x2 = toMiniX(c2.x + (c2.width || 260) / 2);
+                    const y2 = toMiniY(c2.y + 70);
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                });
+
+                // Gambar tiap card / folder sesuai warna temanya
+                const visibleIds = getVisibleCardIdSet();
+                const hasFilter = state.filterTags.length > 0;
+
+                cards.forEach(c => {
+                    const isFolder = c.type === 'folder';
+                    const theme = CARD_THEMES[c.color || (isFolder ? 'amber' : 'blue')] || CARD_THEMES.blue;
+                    const dom = document.getElementById('card-' + c.id);
+                    const w = dom ? dom.offsetWidth : (c.width || 260);
+                    const h = dom ? dom.offsetHeight : (isFolder ? 145 : 165);
+
+                    const mx = toMiniX(c.x);
+                    const my = toMiniY(c.y);
+                    const mw = Math.max(4, w * scale);
+                    const mh = Math.max(3, h * scale);
+
+                    ctx.globalAlpha = (hasFilter && !visibleIds.has(c.id)) ? 0.22 : 0.92;
+                    ctx.fillStyle = theme.headerBg;
+                    ctx.fillRect(mx, my, mw, mh);
+
+                    if (state.selectedCardId === c.id) {
+                        ctx.strokeStyle = '#0f172a';
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeRect(mx, my, mw, mh);
+                    }
+                });
+
+                ctx.globalAlpha = 1;
+
+                // Gambar kotak area pandang layar (Viewport Indicator)
+                const vx = toMiniX(viewLeft);
+                const vy = toMiniY(viewTop);
+                const vw = viewW * scale;
+                const vh = viewH * scale;
+
+                ctx.fillStyle = 'rgba(37, 99, 235, 0.14)';
+                ctx.fillRect(vx, vy, vw, vh);
+                ctx.strokeStyle = '#2563eb';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(vx, vy, vw, vh);
+
+                ctx.restore();
+            }
+
+            function panViewportFromMinimapPointer(clientX, clientY) {
+                const canvas = document.getElementById('canvas-minimap-canvas');
+                if (!canvas || !minimapBoundsCache) return;
+                const rect = canvas.getBoundingClientRect();
+                const mx = clientX - rect.left;
+                const my = clientY - rect.top;
+                const { minX, minY, scale, offsetX, offsetY } = minimapBoundsCache;
+
+                const targetWorldX = minX + (mx - offsetX) / scale;
+                const targetWorldY = minY + (my - offsetY) / scale;
+
+                state.panX = (window.innerWidth / 2) - (targetWorldX * state.zoom);
+                state.panY = (window.innerHeight / 2) - (targetWorldY * state.zoom);
+                updateWorldTransform();
+            }
+
+            window.addEventListener('DOMContentLoaded', () => {
+                const wrap = document.getElementById('canvas-minimap-wrap');
+                const btnToggle = document.getElementById('btn-toggle-minimap');
+                const canvas = document.getElementById('canvas-minimap-canvas');
+
+                if (btnToggle && wrap) {
+                    btnToggle.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const collapsed = wrap.classList.toggle('collapsed');
+                        btnToggle.textContent = collapsed ? '+' : '−';
+                        if (!collapsed) scheduleMinimapRender();
+                    });
+                }
+
+                if (canvas) {
+                    canvas.addEventListener('mousedown', (e) => {
+                        if (e.button !== 0) return;
+                        e.stopPropagation();
+                        minimapDragging = true;
+                        panViewportFromMinimapPointer(e.clientX, e.clientY);
+                    });
+                    window.addEventListener('mousemove', (e) => {
+                        if (!minimapDragging) return;
+                        panViewportFromMinimapPointer(e.clientX, e.clientY);
+                    });
+                    window.addEventListener('mouseup', () => {
+                        minimapDragging = false;
+                    });
+
+                    canvas.addEventListener('touchstart', (e) => {
+                        if (e.touches.length !== 1) return;
+                        e.stopPropagation();
+                        e.preventDefault();
+                        minimapDragging = true;
+                        panViewportFromMinimapPointer(e.touches[0].clientX, e.touches[0].clientY);
+                    }, { passive: false });
+                    window.addEventListener('touchmove', (e) => {
+                        if (!minimapDragging || e.touches.length !== 1) return;
+                        panViewportFromMinimapPointer(e.touches[0].clientX, e.touches[0].clientY);
+                    }, { passive: false });
+                    window.addEventListener('touchend', () => {
+                        minimapDragging = false;
+                    });
+                }
+
+                setTimeout(scheduleMinimapRender, 120);
             });
 
             function getActiveContainer() {
@@ -3549,6 +3872,7 @@
                 const rCanvas = document.getElementById('ruler-right');
                 const corner = document.getElementById('ruler-corner');
                 const hintPill = document.getElementById('canvas-hint-pill');
+                const minimapWrap = document.getElementById('canvas-minimap-wrap');
                 const zoomBar = document.getElementById('btn-zoom-reset') ? document.getElementById('btn-zoom-reset').parentElement : null;
 
                 const visible = state.showRuler !== false;
@@ -3560,6 +3884,9 @@
                 }
                 if (hintPill) {
                     hintPill.style.bottom = visible ? '2rem' : '1rem';
+                }
+                if (minimapWrap) {
+                    minimapWrap.style.bottom = visible ? '4.75rem' : '3.75rem';
                 }
                 if (zoomBar) {
                     zoomBar.style.bottom = visible ? '2rem' : '1rem';
@@ -3728,6 +4055,7 @@
                 }
                 document.getElementById('btn-zoom-reset').textContent = Math.round(state.zoom * 100) + '%';
                 renderCanvasRulers();
+                scheduleMinimapRender();
             }
 
             function screenToWorld(clientX, clientY) {
@@ -3865,6 +4193,7 @@
                         <div class="port-dot port-left" data-port="left" title="Tarik untuk hubungkan"></div>
                     `;
 
+                    attachCopyPasteMenuItems(el, card);
                     const btnMenu = el.querySelector('.btn-card-menu');
                     const actionMenu = el.querySelector('.card-action-menu');
                     btnMenu.addEventListener('click', (e) => {
@@ -3874,6 +4203,7 @@
                         hideConnectorContextMenu();
                         hideCanvasContextMenu();
                         if (isHidden) {
+                            updateCardPasteMenuState(el);
                             actionMenu.classList.remove('hidden');
                             el.style.zIndex = '75';
 
@@ -3956,6 +4286,7 @@
                         menuHeader.style.display = 'block';
                         menuHeader.classList.remove('hidden');
 
+                        updateCardPasteMenuState(el);
                         actionMenu.classList.remove('hidden');
                         el.style.zIndex = '75';
 
@@ -4144,6 +4475,7 @@
                     <div class="port-dot port-left" data-port="left" title="Tarik untuk hubungkan"></div>
                 `;
 
+                attachCopyPasteMenuItems(el, card);
                 if (!card.isMirror) attachMoveMenuItem(el, card);
 
                 const btnJumpSource = el.querySelector('.btn-jump-mirror-source');
@@ -4180,6 +4512,7 @@
                     hideConnectorContextMenu();
                     hideCanvasContextMenu();
                     if (isHidden) {
+                        updateCardPasteMenuState(el);
                         actionMenu.classList.remove('hidden');
                         el.style.zIndex = '75';
 
@@ -4223,6 +4556,7 @@
                     if (titleNode) titleNode.textContent = card.header || 'Tanpa Judul';
                     menuHeader.style.display = 'block';
                     menuHeader.classList.remove('hidden');
+                    updateCardPasteMenuState(el);
                     actionMenu.classList.remove('hidden');
                     el.style.zIndex = '75';
 
@@ -4393,6 +4727,229 @@
                 return el;
             }
 
+            function copyCardToClipboard(cardId) {
+                const active = getActiveContainer();
+                const src = (active.cards || []).find(c => c.id === cardId);
+                if (!src) return;
+                state.clipboardCard = JSON.parse(JSON.stringify(src));
+                showToast(`"${src.header || 'Card'}" disalin ke clipboard`, 'success');
+            }
+
+            function updateCardPasteMenuState(cardEl) {
+                const pasteBtn = cardEl ? cardEl.querySelector('.btn-card-paste') : null;
+                if (!pasteBtn) return;
+                const hasClip = Boolean(state.clipboardCard);
+                pasteBtn.disabled = !hasClip;
+                pasteBtn.classList.toggle('opacity-40', !hasClip);
+                pasteBtn.classList.toggle('cursor-not-allowed', !hasClip);
+            }
+
+            function attachCopyPasteMenuItems(el, card) {
+                const dupBtn = el.querySelector('.btn-card-dup');
+                if (!dupBtn || !dupBtn.parentElement) return;
+
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'btn-card-copy w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 transition';
+                copyBtn.innerHTML = `<i class="fa-regular fa-copy w-3.5 text-center text-slate-600"></i><span>Copy</span>`;
+                copyBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAllCardMenus();
+                    copyCardToClipboard(card.id);
+                });
+
+                const pasteBtn = document.createElement('button');
+                pasteBtn.type = 'button';
+                pasteBtn.className = 'btn-card-paste w-full px-3 py-1.5 text-left hover:bg-emerald-50 text-emerald-700 font-semibold flex items-center gap-2 transition';
+                pasteBtn.innerHTML = `<i class="fa-regular fa-paste w-3.5 text-center text-emerald-600"></i><span>Paste...</span>`;
+                pasteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!state.clipboardCard) {
+                        showToast('Belum ada card yang di-copy', 'info');
+                        return;
+                    }
+                    closeAllCardMenus();
+                    openPasteOptionsModal(card.id, null);
+                });
+
+                dupBtn.parentElement.insertBefore(copyBtn, dupBtn);
+                dupBtn.parentElement.insertBefore(pasteBtn, dupBtn);
+            }
+
+            function openPasteOptionsModal(targetCardId = null, worldPos = null) {
+                if (!state.clipboardCard) {
+                    showToast('Belum ada card yang di-copy', 'info');
+                    return;
+                }
+                state.pasteTargetCardId = targetCardId;
+                state.pasteCanvasPos = worldPos ? { x: worldPos.x, y: worldPos.y } : null;
+
+                const titleEl = document.getElementById('paste-modal-title');
+                const subEl = document.getElementById('paste-modal-subtitle');
+                const chkAll = document.getElementById('chk-paste-all');
+                const fieldChks = document.querySelectorAll('.chk-paste-field');
+
+                if (targetCardId) {
+                    const target = (getActiveContainer().cards || []).find(c => c.id === targetCardId);
+                    if (titleEl) titleEl.textContent = 'Paste ke Card Tujuan';
+                    if (subEl) subEl.textContent = `Sumber: "${state.clipboardCard.header || 'Card'}" → Target: "${target ? target.header : 'Card'}"`;
+                } else {
+                    if (titleEl) titleEl.textContent = 'Paste Card Baru di Kanvas';
+                    if (subEl) subEl.textContent = `Sumber: "${state.clipboardCard.header || 'Card'}" (pilih konten yang ditempel)`;
+                }
+
+                if (chkAll) chkAll.checked = true;
+                fieldChks.forEach(cb => { cb.checked = true; });
+                document.getElementById('paste-options-modal').classList.remove('hidden');
+            }
+
+            function closePasteOptionsModal() {
+                document.getElementById('paste-options-modal').classList.add('hidden');
+                state.pasteTargetCardId = null;
+                state.pasteCanvasPos = null;
+            }
+
+            function applySelectivePaste(sourceCard, destCard, selectedFields) {
+                if (selectedFields.header) {
+                    destCard.header = sourceCard.header || 'Tanpa Judul';
+                }
+                if (selectedFields.subHeader) {
+                    destCard.useSubHeader = sourceCard.useSubHeader !== false;
+                    destCard.subHeader = sourceCard.subHeader || '';
+                }
+                if (selectedFields.body && destCard.type !== 'folder') {
+                    destCard.body = sourceCard.body || '';
+                }
+                if (selectedFields.dates) {
+                    destCard.useDates = Boolean(sourceCard.useDates);
+                    destCard.dates = Array.isArray(sourceCard.dates)
+                        ? JSON.parse(JSON.stringify(sourceCard.dates))
+                        : getCardDateItems(sourceCard);
+                    destCard.startDate = destCard.dates[0] ? destCard.dates[0].startDate : (sourceCard.startDate || '');
+                    destCard.endDate = destCard.dates[0] ? destCard.dates[0].endDate : (sourceCard.endDate || '');
+                }
+                if (selectedFields.tags) {
+                    destCard.tags = Array.isArray(sourceCard.tags) ? [...sourceCard.tags] : [];
+                }
+                if (selectedFields.color) {
+                    destCard.color = sourceCard.color || (destCard.type === 'folder' ? 'amber' : 'blue');
+                }
+                if (selectedFields.fontSize) {
+                    destCard.fontSize = sourceCard.fontSize || 'md';
+                }
+                if (selectedFields.shape && destCard.type !== 'folder') {
+                    destCard.shape = sourceCard.shape || 'rounded';
+                }
+            }
+
+            function executePasteFromModal() {
+                const src = state.clipboardCard;
+                if (!src) {
+                    closePasteOptionsModal();
+                    return;
+                }
+
+                const selectedFields = {};
+                let anyChecked = false;
+                document.querySelectorAll('.chk-paste-field').forEach(cb => {
+                    selectedFields[cb.dataset.pasteField] = cb.checked;
+                    if (cb.checked) anyChecked = true;
+                });
+
+                if (!anyChecked) {
+                    showToast('Pilih minimal satu konten untuk di-paste', 'error');
+                    return;
+                }
+
+                const active = getActiveContainer();
+
+                if (state.pasteTargetCardId) {
+                    const target = (active.cards || []).find(c => c.id === state.pasteTargetCardId);
+                    if (!target) {
+                        closePasteOptionsModal();
+                        return;
+                    }
+                    applySelectivePaste(src, target, selectedFields);
+                    active.cards.forEach(c => {
+                        if (c.type === 'folder') syncMirrorsForFolder(active, c);
+                    });
+                    closePasteOptionsModal();
+                    saveToLocalStorage();
+                    pushHistory();
+                    applyFilterAndRender();
+                    showToast(`Konten berhasil ditempel ke "${target.header}"`, 'success');
+                } else {
+                    const pos = state.pasteCanvasPos || screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+                    const isFolderSrc = src.type === 'folder';
+                    const newCard = {
+                        id: uid(isFolderSrc ? 'fld' : 'c'),
+                        type: isFolderSrc ? 'folder' : undefined,
+                        x: Math.round(pos.x - (src.width || 260) / 2),
+                        y: Math.round(pos.y - 70),
+                        width: src.width || (isFolderSrc ? 240 : 260),
+                        color: isFolderSrc ? 'amber' : 'blue',
+                        shape: 'rounded',
+                        fontSize: 'md',
+                        header: 'Card Baru',
+                        useSubHeader: false,
+                        subHeader: '',
+                        useDates: false,
+                        dates: [],
+                        startDate: '',
+                        endDate: '',
+                        body: '',
+                        tags: [],
+                        innerData: isFolderSrc && src.innerData
+                            ? JSON.parse(JSON.stringify(src.innerData))
+                            : undefined
+                    };
+                    applySelectivePaste(src, newCard, selectedFields);
+                    if (!selectedFields.header) {
+                        newCard.header = (src.header || 'Card') + ' (Paste)';
+                    }
+                    active.cards.push(newCard);
+                    state.selectedCardId = newCard.id;
+                    closePasteOptionsModal();
+                    saveToLocalStorage();
+                    pushHistory();
+                    applyFilterAndRender();
+                    showToast('Card baru berhasil di-paste ke kanvas', 'success');
+                }
+            }
+
+            window.addEventListener('DOMContentLoaded', () => {
+                const btnPasteCanvas = document.getElementById('ctx-menu-paste-canvas');
+                const btnClosePaste = document.getElementById('btn-close-paste-modal');
+                const btnCancelPaste = document.getElementById('btn-cancel-paste-modal');
+                const btnConfirmPaste = document.getElementById('btn-confirm-paste-modal');
+                const chkPasteAll = document.getElementById('chk-paste-all');
+                const fieldChks = document.querySelectorAll('.chk-paste-field');
+
+                if (btnPasteCanvas) {
+                    btnPasteCanvas.addEventListener('click', () => {
+                        const pos = canvasCtxWorldPos ? { ...canvasCtxWorldPos } : null;
+                        hideCanvasContextMenu();
+                        openPasteOptionsModal(null, pos);
+                    });
+                }
+                if (btnClosePaste) btnClosePaste.addEventListener('click', closePasteOptionsModal);
+                if (btnCancelPaste) btnCancelPaste.addEventListener('click', closePasteOptionsModal);
+                if (btnConfirmPaste) btnConfirmPaste.addEventListener('click', executePasteFromModal);
+
+                if (chkPasteAll) {
+                    chkPasteAll.addEventListener('change', () => {
+                        fieldChks.forEach(cb => { cb.checked = chkPasteAll.checked; });
+                    });
+                }
+                fieldChks.forEach(cb => {
+                    cb.addEventListener('change', () => {
+                        if (chkPasteAll) {
+                            chkPasteAll.checked = Array.from(fieldChks).every(x => x.checked);
+                        }
+                    });
+                });
+            });
+
             function attachMoveMenuItem(el, card) {
                 const delBtn = el.querySelector('.btn-card-del');
                 if (!delBtn || !delBtn.parentElement) return;
@@ -4457,12 +5014,25 @@
             /* ============================
                9. CONNECTORS RENDERING
                ============================ */
+            const cardDimCache = new Map();
+
+            function invalidateCardDimCache() {
+                cardDimCache.clear();
+            }
+
             function getPortPosition(cardId, port) {
                 const card = getActiveContainer().cards.find(c => c.id === cardId);
                 if (!card) return { x: 0, y: 0 };
-                const dom = document.getElementById('card-' + cardId);
-                const w = dom ? dom.offsetWidth : (card.width || 260);
-                const h = dom ? dom.offsetHeight : 160;
+                let dim = cardDimCache.get(cardId);
+                if (!dim) {
+                    const dom = document.getElementById('card-' + cardId);
+                    dim = {
+                        w: dom ? dom.offsetWidth : (card.width || 260),
+                        h: dom ? dom.offsetHeight : 160
+                    };
+                    cardDimCache.set(cardId, dim);
+                }
+                const { w, h } = dim;
                 switch (port) {
                     case 'top':    return { x: card.x + w / 2, y: card.y };
                     case 'right':  return { x: card.x + w,     y: card.y + h / 2 };
@@ -4617,6 +5187,7 @@
 
                     elConnGroup.appendChild(g);
                 });
+                scheduleMinimapRender();
             }
 
             function updateTempConnection(clientX, clientY) {
@@ -4628,9 +5199,11 @@
             }
 
             function renderAll() {
+                invalidateCardDimCache();
                 renderCards();
                 // Wait one frame so card offsetHeight is accurately measured before drawing lines
                 requestAnimationFrame(() => {
+                    invalidateCardDimCache();
                     renderConnections();
                 });
             }
@@ -4658,6 +5231,19 @@
                 hideConnectorContextMenu();
                 renderTagFilterUI();
                 canvasCtxWorldPos = screenToWorld(clientX, clientY);
+
+                const btnPasteCanvas = document.getElementById('ctx-menu-paste-canvas');
+                const hintPasteCanvas = document.getElementById('ctx-menu-paste-canvas-hint');
+                if (btnPasteCanvas) {
+                    const hasClip = Boolean(state.clipboardCard);
+                    btnPasteCanvas.disabled = !hasClip;
+                    if (hintPasteCanvas) {
+                        hintPasteCanvas.textContent = hasClip
+                            ? (state.clipboardCard.header || 'Card')
+                            : 'Kosong';
+                    }
+                }
+
                 elCanvasCtxMenu.classList.remove('hidden');
                 const menuW = elCanvasCtxMenu.offsetWidth || 540;
                 const menuH = elCanvasCtxMenu.offsetHeight || 310;
@@ -4999,12 +5585,35 @@
                 elViewport.classList.add('panning');
             });
 
+            let rulerRafPending = false;
+            let moveRafPending = false;
+            let lastMoveClientX = 0;
+            let lastMoveClientY = 0;
+
             window.addEventListener('mousemove', (e) => {
+                lastMoveClientX = e.clientX;
+                lastMoveClientY = e.clientY;
                 rulerPointerPos.x = e.clientX;
                 rulerPointerPos.y = e.clientY;
-                renderCanvasRulers();
+
+                if (state.showRuler !== false && !rulerRafPending) {
+                    rulerRafPending = true;
+                    requestAnimationFrame(() => {
+                        rulerRafPending = false;
+                        renderCanvasRulers();
+                    });
+                }
+
                 if (!interaction.type) return;
-                handlePointerMove(e.clientX, e.clientY);
+                if (!moveRafPending) {
+                    moveRafPending = true;
+                    requestAnimationFrame(() => {
+                        moveRafPending = false;
+                        if (interaction.type) {
+                            handlePointerMove(lastMoveClientX, lastMoveClientY);
+                        }
+                    });
+                }
             });
 
             window.addEventListener('mouseup', (e) => {

@@ -17,14 +17,22 @@
 <body class="p-3 p-md-4">
 
 <div class="container" style="max-width: 820px;">
-  <!-- Header & Status Bridge -->
+  <!-- Header, Status Bridge & Tombol Kontrol Web -->
   <div class="card p-3 mb-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-1 fw-bold">Panel Uji WebView Wrapper</h5>
-        <small class="text-muted">Pengujian Cetak Thermal, Backup DB, Download & Upload File</small>
+        <small class="text-muted">Seluruh aksi native dipicu langsung dari halaman HTML</small>
       </div>
-      <span id="bridgeBadge" class="badge bg-secondary fs-6">Mengecek Bridge...</span>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span id="bridgeBadge" class="badge bg-secondary fs-6">Mengecek Bridge...</span>
+        <button class="btn btn-sm btn-primary shadow-sm" onclick="bukaSettingPrinter()">
+          Pengaturan Printer Thermal
+        </button>
+        <button class="btn btn-sm btn-outline-secondary shadow-sm" onclick="reloadHalaman()">
+          Reload
+        </button>
+      </div>
     </div>
   </div>
 
@@ -33,7 +41,7 @@
     <div class="col-md-6">
       <div class="card p-3 h-100">
         <h6 class="fw-bold mb-2">1. Uji Cetak Thermal (ESC/POS)</h6>
-        <p class="small text-muted">Pastikan printer Bluetooth sudah dipilih lewat ikon printer di pojok kanan atas aplikasi.</p>
+        <p class="small text-muted">Klik tombol <b>Pengaturan Printer Thermal</b> di atas untuk memilih perangkat Bluetooth sebelum mencetak.</p>
         <div class="mb-2">
           <label class="form-label small mb-1">Nama Toko / Unit</label>
           <input type="text" id="storeName" class="form-control form-control-sm" value="LAUNDRYKU & UT SHOP" />
@@ -115,7 +123,6 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  // Cek apakah dibuka di dalam Flutter InAppWebView atau browser biasa
   function cekStatusBridge() {
     const badge = document.getElementById('bridgeBadge');
     if (window.flutter_inappwebview) {
@@ -132,7 +139,32 @@
   window.addEventListener('flutterInAppWebViewPlatformReady', cekStatusBridge);
   window.addEventListener('DOMContentLoaded', () => setTimeout(cekStatusBridge, 500));
 
-  // 1. Fungsi Cetak Thermal
+  // Trigger 0A: Buka Dialog Pengaturan Printer Thermal Native
+  async function bukaSettingPrinter() {
+    tulisLog('Membuka dialog pengaturan printer thermal...');
+    if (window.flutter_inappwebview) {
+      try {
+        const res = await window.flutter_inappwebview.callHandler('bukaPengaturanPrinter');
+        tulisLog('Status Pengaturan Printer: ' + JSON.stringify(res));
+      } catch (err) {
+        tulisLog('Error Pengaturan Printer: ' + err);
+      }
+    } else {
+      alert('Pengaturan printer Bluetooth hanya tersedia di dalam aplikasi.');
+    }
+  }
+
+  // Trigger 0B: Reload Halaman Web
+  async function reloadHalaman() {
+    tulisLog('Memuat ulang halaman...');
+    if (window.flutter_inappwebview) {
+      await window.flutter_inappwebview.callHandler('reloadWeb');
+    } else {
+      location.reload();
+    }
+  }
+
+  // Trigger 1: Cetak Thermal
   async function testCetakThermal() {
     const payload = {
       storeName: document.getElementById('storeName').value,
@@ -159,7 +191,7 @@
     }
   }
 
-  // 2. Fungsi Backup Database
+  // Trigger 2: Backup Database
   async function testBackupDatabase() {
     const fmt = document.getElementById('backupFormat').value;
     const baseName = document.getElementById('backupFileName').value || 'backup';
@@ -179,7 +211,6 @@
         tulisLog('Error Backup: ' + err);
       }
     } else {
-      // Fallback download di browser biasa
       const blob = new Blob([konten], { type: 'text/plain' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -189,7 +220,7 @@
     }
   }
 
-  // 3. Fungsi Download File
+  // Trigger 3: Download File
   function testDownloadFile() {
     const url = document.getElementById('downloadUrl').value;
     tulisLog('Memicu download dari URL: ' + url);
@@ -201,7 +232,7 @@
     document.body.removeChild(a);
   }
 
-  // 4. Fungsi Upload File
+  // Trigger 4: Upload File
   function testUploadFile(input) {
     if (input.files && input.files[0]) {
       const f = input.files[0];

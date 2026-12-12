@@ -22,9 +22,17 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-1 fw-bold">Panel Uji WebView Wrapper</h5>
-        <small class="text-muted">Pengujian Cetak Thermal, Backup DB, Download & Upload File</small>
+        <small class="text-muted">Seluruh aksi native dipicu langsung dari halaman HTML</small>
       </div>
-      <span id="bridgeBadge" class="badge bg-secondary fs-6">Mengecek Bridge...</span>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span id="bridgeBadge" class="badge bg-secondary fs-6">Mengecek Bridge...</span>
+        <button class="btn btn-sm btn-primary shadow-sm" onclick="bukaSettingPrinter()">
+          Pengaturan Printer Thermal
+        </button>
+        <button class="btn btn-sm btn-outline-secondary shadow-sm" onclick="reloadHalaman()">
+          Reload
+        </button>
+      </div>
     </div>
   </div>
 
@@ -168,6 +176,31 @@
 
   window.addEventListener('flutterInAppWebViewPlatformReady', cekStatusBridge);
   window.addEventListener('DOMContentLoaded', () => setTimeout(cekStatusBridge, 500));
+
+  // Trigger 0A: Buka Dialog Pengaturan Printer Thermal Native
+  async function bukaSettingPrinter() {
+    tulisLog('Membuka dialog pengaturan printer thermal...');
+    if (window.flutter_inappwebview) {
+      try {
+        const res = await window.flutter_inappwebview.callHandler('bukaPengaturanPrinter');
+        tulisLog('Status Pengaturan Printer: ' + JSON.stringify(res));
+      } catch (err) {
+        tulisLog('Error Pengaturan Printer: ' + err);
+      }
+    } else {
+      alert('Pengaturan printer Bluetooth hanya tersedia di dalam aplikasi.');
+    }
+  }
+
+  // Trigger 0B: Reload Halaman Web
+  async function reloadHalaman() {
+    tulisLog('Memuat ulang halaman...');
+    if (window.flutter_inappwebview) {
+      await window.flutter_inappwebview.callHandler('reloadWeb');
+    } else {
+      location.reload();
+    }
+  }
 
   // 1B. Fungsi Cetak Printer Bawaan Perangkat (Dialog Print OS)
   function testCetakPrinterPerangkat() {

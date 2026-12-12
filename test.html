@@ -203,14 +203,30 @@
   }
 
   // 1B. Fungsi Cetak Printer Bawaan Perangkat (Dialog Print OS)
-  function testCetakPrinterPerangkat() {
-    document.getElementById('printStoreName').textContent =
-        document.getElementById('storeName').value;
-    document.getElementById('printTotalAmount').textContent =
-        document.getElementById('totalAmount').value;
+  async function testCetakPrinterPerangkat() {
+    const payload = {
+      storeName: document.getElementById('storeName').value,
+      address: "Jl. Raya Abepura, Jayapura",
+      items: [
+        { name: "Cuci Komplit Express", qty: "3 Kg", subtotal: "Rp 30.000" },
+        { name: "Bedcover Besar", qty: "1 Pcs", subtotal: "Rp 15.000" }
+      ],
+      total: document.getElementById('totalAmount').value
+    };
 
-    tulisLog('Membuka dialog cetak printer bawaan perangkat (window.print)...');
-    window.print();
+    tulisLog('Membuka dialog cetak printer bawaan perangkat...');
+    if (window.flutter_inappwebview) {
+      try {
+        const res = await window.flutter_inappwebview.callHandler('cetakSistem', payload);
+        tulisLog('Hasil Print Sistem: ' + JSON.stringify(res));
+      } catch (err) {
+        tulisLog('Error Print Sistem: ' + err);
+      }
+    } else {
+      document.getElementById('printStoreName').textContent = payload.storeName;
+      document.getElementById('printTotalAmount').textContent = payload.total;
+      window.print();
+    }
   }
 
   // 1A. Fungsi Cetak Thermal

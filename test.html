@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uji Fitur Flutter WebView Bridge</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body { background-color: #f4f6f9; }
+    .card { border: none; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    #logBox {
+      background: #1e1e2e; color: #a6e3a1; font-family: monospace;
+      font-size: 13px; height: 180px; overflow-y: auto; border-radius: 8px; padding: 12px;
+    }
+  </style>
+</head>
+<body class="p-3 p-md-4">
+
+<div class="container" style="max-width: 820px;">
+  <!-- Header & Status Bridge -->
+  <div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="mb-1 fw-bold">Panel Uji WebView Wrapper</h5>
+        <small class="text-muted">Pengujian Cetak Thermal, Backup DB, Download & Upload File</small>
+      </div>
+      <span id="bridgeBadge" class="badge bg-secondary fs-6">Mengecek Bridge...</span>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <!-- 1. UJI CETAK PRINTER THERMAL -->
+    <div class="col-md-6">
+      <div class="card p-3 h-100">
+        <h6 class="fw-bold mb-2">1. Uji Cetak Thermal (ESC/POS)</h6>
+        <p class="small text-muted">Pastikan printer Bluetooth sudah dipilih lewat ikon printer di pojok kanan atas aplikasi.</p>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Nama Toko / Unit</label>
+          <input type="text" id="storeName" class="form-control form-control-sm" value="LAUNDRYKU & UT SHOP" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1">Total Transaksi</label>
+          <input type="text" id="totalAmount" class="form-control form-control-sm" value="Rp 45.000" />
+        </div>
+        <button class="btn btn-sm btn-primary shadow-sm w-100 mt-auto" onclick="testCetakThermal()">
+          Cetak Struk Uji Coba
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. UJI BACKUP DATABASE -->
+    <div class="col-md-6">
+      <div class="card p-3 h-100">
+        <h6 class="fw-bold mb-2">2. Uji Backup Database (SQL / JSON)</h6>
+        <p class="small text-muted">Mengirim string SQL/JSON dari web ke aplikasi untuk disimpan ke memori perangkat.</p>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Format Backup</label>
+          <select id="backupFormat" class="form-select form-select-sm">
+            <option value="sql">SQL Dump (.sql)</option>
+            <option value="json">JSON Data (.json)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1">Nama File</label>
+          <input type="text" id="backupFileName" class="form-control form-control-sm" value="backup_uji_2026" />
+        </div>
+        <button class="btn btn-sm btn-primary shadow-sm w-100 mt-auto" onclick="testBackupDatabase()">
+          Simpan Backup ke Perangkat
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. UJI DOWNLOAD FILE -->
+    <div class="col-md-6">
+      <div class="card p-3 h-100">
+        <h6 class="fw-bold mb-2">3. Uji Download File</h6>
+        <p class="small text-muted">Menguji interceptor <code>onDownloadStartRequest</code> untuk menyimpan dokumen dari URL.</p>
+        <div class="mb-3">
+          <label class="form-label small mb-1">URL Sampel PDF</label>
+          <input type="text" id="downloadUrl" class="form-control form-control-sm"
+                 value="https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf" />
+        </div>
+        <button class="btn btn-sm btn-primary shadow-sm w-100 mt-auto" onclick="testDownloadFile()">
+          Download Contoh PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- 4. UJI UPLOAD FILE -->
+    <div class="col-md-6">
+      <div class="card p-3 h-100">
+        <h6 class="fw-bold mb-2">4. Uji Upload File Lokal</h6>
+        <p class="small text-muted">Menguji dialog pemilih file bawaan Android, iOS, macOS, dan Windows.</p>
+        <input type="file" id="fileInput" class="form-control form-control-sm mb-2" onchange="testUploadFile(this)" />
+        <div id="fileInfo" class="small text-success mt-auto">Belum ada file dipilih.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOG AKTIVITAS -->
+  <div class="card p-3 mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="fw-bold mb-0">Log Respons Bridge</h6>
+      <button class="btn btn-outline-secondary btn-sm py-0" onclick="document.getElementById('logBox').innerHTML=''">Bersihkan</button>
+    </div>
+    <div id="logBox"></div>
+  </div>
+</div>
+
+<script>
+  function tulisLog(pesan) {
+    const box = document.getElementById('logBox');
+    const waktu = new Date().toLocaleTimeString('id-ID');
+    box.innerHTML += `<div>[${waktu}] ${pesan}</div>`;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // Cek apakah dibuka di dalam Flutter InAppWebView atau browser biasa
+  function cekStatusBridge() {
+    const badge = document.getElementById('bridgeBadge');
+    if (window.flutter_inappwebview) {
+      badge.className = 'badge bg-success fs-6';
+      badge.textContent = 'Terhubung ke Flutter Bridge';
+      tulisLog('Flutter InAppWebView Bridge terdeteksi dan siap digunakan.');
+    } else {
+      badge.className = 'badge bg-warning text-dark fs-6';
+      badge.textContent = 'Mode Browser Biasa (Non-Flutter)';
+      tulisLog('PERINGATAN: Dibuka di browser biasa. Handler native tidak aktif.');
+    }
+  }
+
+  window.addEventListener('flutterInAppWebViewPlatformReady', cekStatusBridge);
+  window.addEventListener('DOMContentLoaded', () => setTimeout(cekStatusBridge, 500));
+
+  // 1. Fungsi Cetak Thermal
+  async function testCetakThermal() {
+    const payload = {
+      storeName: document.getElementById('storeName').value,
+      address: "Jl. Raya Abepura, Jayapura",
+      items: [
+        { name: "Cuci Komplit Express", qty: "3 Kg", price: "10.000", subtotal: "30.000" },
+        { name: "Bedcover Besar", qty: "1 Pcs", price: "15.000", subtotal: "15.000" }
+      ],
+      total: document.getElementById('totalAmount').value,
+      footer: "Terima Kasih - Uji Coba Bridge"
+    };
+
+    tulisLog('Mengirim perintah cetakThermal: ' + JSON.stringify(payload));
+
+    if (window.flutter_inappwebview) {
+      try {
+        const res = await window.flutter_inappwebview.callHandler('cetakThermal', payload);
+        tulisLog('Hasil Cetak: ' + JSON.stringify(res));
+      } catch (err) {
+        tulisLog('Error Cetak: ' + err);
+      }
+    } else {
+      window.print();
+    }
+  }
+
+  // 2. Fungsi Backup Database
+  async function testBackupDatabase() {
+    const fmt = document.getElementById('backupFormat').value;
+    const baseName = document.getElementById('backupFileName').value || 'backup';
+    const fileName = `${baseName}.${fmt}`;
+
+    const konten = fmt === 'sql'
+      ? `-- Backup Uji Coba\nCREATE TABLE transaksi (id INT, total VARCHAR(50));\nINSERT INTO transaksi VALUES (1, 'Rp 45.000');`
+      : JSON.stringify({ exportedAt: new Date().toISOString(), transaksi: [{ id: 1, total: 45000 }] }, null, 2);
+
+    tulisLog(`Mengirim backupDatabase (${fileName})...`);
+
+    if (window.flutter_inappwebview) {
+      try {
+        const res = await window.flutter_inappwebview.callHandler('backupDatabase', fileName, konten);
+        tulisLog('Hasil Backup: ' + JSON.stringify(res));
+      } catch (err) {
+        tulisLog('Error Backup: ' + err);
+      }
+    } else {
+      // Fallback download di browser biasa
+      const blob = new Blob([konten], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      a.click();
+      tulisLog('Fallback browser download dijalankan.');
+    }
+  }
+
+  // 3. Fungsi Download File
+  function testDownloadFile() {
+    const url = document.getElementById('downloadUrl').value;
+    tulisLog('Memicu download dari URL: ' + url);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dokumen_uji.pdf';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // 4. Fungsi Upload File
+  function testUploadFile(input) {
+    if (input.files && input.files[0]) {
+      const f = input.files[0];
+      const info = `File dipilih: ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+      document.getElementById('fileInfo').textContent = info;
+      tulisLog('Upload sukses dibaca web: ' + info);
+    }
+  }
+</script>
+</body>
+</html>

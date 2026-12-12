@@ -169,7 +169,18 @@
   window.addEventListener('flutterInAppWebViewPlatformReady', cekStatusBridge);
   window.addEventListener('DOMContentLoaded', () => setTimeout(cekStatusBridge, 500));
 
-  // 1. Fungsi Cetak Thermal
+  // 1B. Fungsi Cetak Printer Bawaan Perangkat (Dialog Print OS)
+  function testCetakPrinterPerangkat() {
+    document.getElementById('printStoreName').textContent =
+        document.getElementById('storeName').value;
+    document.getElementById('printTotalAmount').textContent =
+        document.getElementById('totalAmount').value;
+
+    tulisLog('Membuka dialog cetak printer bawaan perangkat (window.print)...');
+    window.print();
+  }
+
+  // 1A. Fungsi Cetak Thermal
   async function testCetakThermal() {
     const payload = {
       storeName: document.getElementById('storeName').value,

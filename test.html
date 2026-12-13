@@ -309,5 +309,30 @@
   }
   
 </script>
+<div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #ddd;">
+    <button type="button" class="btn btn-sm btn-primary shadow-sm" onclick="bukaAboutAplikasi()">
+      Tentang Aplikasi
+    </button>
+    <small id="label-versi-app" style="margin-left: 8px; color: #666;"></small>
+  </div>
+
+  <script>
+    function bukaAboutAplikasi() {
+      if (window.flutter_inappwebview) {
+        window.flutter_inappwebview.callHandler('tampilkanAbout');
+      } else {
+        alert('Mode Browser Standar');
+      }
+    }
+
+    window.addEventListener('flutterInAppWebViewPlatformReady', function () {
+      window.flutter_inappwebview.callHandler('getAppVersion').then(function (data) {
+        const el = document.getElementById('label-versi-app');
+        if (el && data) {
+          el.textContent = 'v' + data.version + ' (Build ' + data.buildNumber + ')';
+        }
+      });
+    });
+  </script>
 </body>
 </html>

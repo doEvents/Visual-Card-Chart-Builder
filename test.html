@@ -334,5 +334,85 @@
       });
     });
   </script>
+  <div id="ptr-indicator" style="
+  position: fixed; top: -54px; left: 50%; transform: translateX(-50%);
+  width: 40px; height: 40px; border-radius: 50%;
+  background: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 99999; transition: top 0.2s ease, transform 0.2s ease;
+  font-size: 18px; color: #0d6efd; pointer-events: none;">
+  &#8635;
+</div>
+
+<script>
+(function () {
+  const ptr = document.getElementById('ptr-indicator');
+  let startY = 0;
+  let pulling = false;
+  let readyToReload = false;
+  const threshold = 85; // jarak tarik minimal (px)
+
+  function updateUI(dist) {
+    if (dist <= 0) {
+      ptr.style.top = '-54px';
+      readyToReload = false;
+      return;
+    }
+    const clamped = Math.min(dist, threshold + 30);
+    ptr.style.top = (clamped - 44) + 'px';
+    ptr.style.transform = `translateX(-50%) rotate(${clamped * 3}deg)`;
+    readyToReload = dist >= threshold;
+    ptr.style.color = readyToReload ? '#198754' : '#0d6efd';
+  }
+
+  function triggerReload() {
+    if (readyToReload) {
+      ptr.style.top = '16px';
+      ptr.innerHTML = '&#9203;';
+      setTimeout(() => location.reload(), 150);
+    } else {
+      ptr.style.top = '-54px';
+    }
+    pulling = false;
+    readyToReload = false;
+  }
+
+  // 1. Layar Sentuh (Android / iOS / Touchscreen Windows)
+  window.addEventListener('touchstart', (e) => {
+    if (window.scrollY === 0) {
+      startY = e.touches[0].clientY;
+      pulling = true;
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!pulling) return;
+    const dist = e.touches[0].clientY - startY;
+    if (dist > 0 && window.scrollY === 0) updateUI(dist);
+  }, { passive: true });
+
+  window.addEventListener('touchend', () => {
+    if (pulling) triggerReload();
+  });
+
+  // 2. Trackpad / Mouse Wheel di Puncak Halaman (macOS / Windows)
+  let wheelAccum = 0;
+  let wheelTimer = null;
+  window.addEventListener('wheel', (e) => {
+    if (window.scrollY === 0 && e.deltaY < 0) {
+      wheelAccum += Math.abs(e.deltaY);
+      updateUI(wheelAccum * 0.4);
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        triggerReload();
+        wheelAccum = 0;
+      }, 180);
+    } else {
+      wheelAccum = 0;
+      ptr.style.top = '-54px';
+    }
+  }, { passive: true });
+})();
+</script>
 </body>
 </html>
